@@ -17,6 +17,14 @@ app.use(express.json());
 let cache = { data: null, ts: 0 };
 const CACHE_MS = 60 * 1000;
 
+const KNOWN_ETF_NAMES = {
+  'IEACLC-ETF': 'iTrust EAC Large Cap ETF',
+  'VERTEX-ETF': 'Vertex International Securities ETF',
+  'VIS-ETF': 'Vertex International Securities ETF',
+  'ZAN TIMIZA ETF': 'Zan Timiza ETF',
+  'ZAN-ETF': 'Zan ETF',
+};
+
 function parseNumber(str) {
   if (str === null || str === undefined) return null;
   const cleaned = String(str).replace(/,/g, '').replace(/[^\d.\-]/g, '').trim();
@@ -40,6 +48,27 @@ function parseChangePct(str) {
   if (!cleaned || cleaned === '-' || cleaned === '—') return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
+}
+
+function isBondSymbol(symbol) {
+  const s = String(symbol || '').toUpperCase().trim();
+  if (!s) return false;
+  if (s.includes('ETF')) return false;
+  // Bond-like patterns: contains year/tenor like 2024/28, 25/30, 26/31, 2023/2028, etc.
+  if (/\d{2,4}\/\d{2,4}/.test(s)) return true;
+  // Common bond prefixes with dashes and tenors
+  if (/^(NBC|TMRC|CRDB|NMB|TWGB|AZAN|SAMIA|STA|RGOZ|ABK|TCB|EFTA|FHF|KCB|ITRUST|I&M)-/i.test(s) && /\d/.test(s)) return true;
+  return false;
+}
+
+function isEtfSymbol(symbol) {
+  return String(symbol || '').toUpperCase().includes('ETF');
+}
+
+function classifySymbol(symbol) {
+  if (isEtfSymbol(symbol)) return 'etf';
+  if (isBondSymbol(symbol)) return 'bond';
+  return 'equity';
 }
 
 async function fetchMansaMarkets() {
@@ -109,6 +138,7 @@ async function fetchMansaMarkets() {
       volume: volume || null,
       turnover: turnover || null,
       currency: 'TZS',
+      instrumentType: classifySymbol(sym),
       sourceUrl: `https://www.mansamarkets.com/tanzania/${sym.toLowerCase()}`,
     });
   });
@@ -138,40 +168,169 @@ async function fetchMansaMarkets() {
   };
 }
 
-async function fetchDSEFallback() {
-  // Fallback: scrape dse.co.tz/en/all-equities ticker-like data isn't enough.
-  // Try the homepage which has the full table in some views, or just return empty.
-  // As a fallback we attempt to parse the all-equities page's embedded data.
-  const url = 'https://dse.co.tz/en/all-equities';
+async function fetchDSEMarquee() {
+  // Official DSE homepage ticker marquee (includes equities + ETFs; also bonds which we filter out).
+  const url = 'https://dse.co.tz/en';
   const res = await fetch(url, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (compatible; PesaTrack/1.0; +personal-finance-app)',
       'Accept': 'text/html',
     },
   });
-  if (!res.ok) throw new Error(`DSE fetch failed: ${res.status}`);
+  if (!res.ok) throw new Error(`DSE homepage fetch failed: ${res.status}`);
   const html = await res.text();
   const $ = cheerio.load(html);
 
-  const stocks = [];
-  $('table tbody tr').each((i, tr) => {
-    const tds = $(tr).find('td');
-    if (tds.length < 4) return;
-    const symbol = $(tds[0]).text().trim().toUpperCase();
-    const name = $(tds[1]).text().trim() || symbol;
-    const price = parseNumber($(tds[2]).text());
-    const change = parseNumber($(tds[3]).text());
-    const changePct = parseChangePct($(tds[4])?.text());
-    if (!symbol) return;
-    stocks.push({ rank: i + 1, symbol, name, price, change, changePct, currency: 'TZS' });
+  const items = [];
+  const seen = new Set();
+  $('li').each((_, li) => {
+    const symSpan = $(li).find('span[translate="no"]').first();
+    if (!symSpan.length) return;
+    const symbol = symSpan.text().trim().toUpperCase();
+    if (!symbol || seen.has(symbol)) return;
+
+    // Collect numeric-ish span texts
+    const texts = [];
+    $(li).find('span').each((__, s) => {
+      const t = $(s).text().replace(/\s+/g, ' ').trim();
+      if (t) texts.push(t);
+    });
+    // texts typically: [SYMBOL, PRICE, "0.00 %"] (or similar)
+    let price = null;
+    let changePct = null;
+    for (let i = 1; i < texts.length; i++) {
+      const t = texts[i].replace('%', '').trim();
+      const cleaned = t.replace(/,/g, '').replace(/[+\-]/g, '').replace('.', '');
+      if (!/^\d+$/.test(cleaned)) continue;
+      if (price === null) {
+        price = parseNumber(t);
+        continue;
+      }
+      if (changePct === null) {
+        changePct = parseChangePct(t);
+        break;
+      }
+    }
+    if (price === null) return;
+    seen.add(symbol);
+    items.push({ symbol, price, changePct });
   });
+
+  return {
+    source: 'Dar es Salaam Stock Exchange (dse.co.tz)',
+    sourceUrl: 'https://dse.co.tz/en',
+    fetchedAt: new Date().toISOString(),
+    items,
+  };
+}
+
+function mergeMarketData(mansa, marquee) {
+  const bySymbol = new Map();
+  const stocks = [];
+
+  // Start with Mansa's richer equity data
+  for (const s of (mansa?.stocks || [])) {
+    const sym = String(s.symbol || '').toUpperCase();
+    if (!sym) continue;
+    const normalized = { ...s, symbol: sym, instrumentType: s.instrumentType || classifySymbol(sym) };
+    bySymbol.set(sym, normalized);
+    stocks.push(normalized);
+  }
+
+  // Supplement/merge from official DSE marquee (adds ETFs and any missing equities)
+  for (const item of (marquee?.items || [])) {
+    const sym = String(item.symbol || '').toUpperCase();
+    if (!sym) continue;
+    const type = classifySymbol(sym);
+    if (type === 'bond') continue; // don't show bonds in the equities/ETF list
+
+    const existing = bySymbol.get(sym);
+    if (existing) {
+      // Enrich existing with DSE price if Mansa missing it; keep Mansa's richer fields
+      if ((existing.price === null || existing.price === undefined) && item.price !== null) {
+        existing.price = item.price;
+        existing.priceText = item.price != null ? `TZS ${Number(item.price).toLocaleString()}` : existing.priceText;
+      }
+      if ((existing.changePct === null || existing.changePct === undefined) && item.changePct !== null) {
+        existing.changePct = item.changePct;
+        existing.changePctText = `${item.changePct}%`;
+      }
+      if (!existing.instrumentType) existing.instrumentType = type;
+      // Ensure ETF name is friendly
+      if (type === 'etf' && (!existing.name || existing.name === sym)) {
+        existing.name = KNOWN_ETF_NAMES[sym] || existing.name || sym;
+      }
+      continue;
+    }
+
+    // New instrument from DSE (ETF or equity missing from Mansa)
+    const entry = {
+      rank: stocks.length + 1,
+      symbol: sym,
+      name: KNOWN_ETF_NAMES[sym] || sym,
+      price: item.price,
+      priceText: item.price != null ? `TZS ${Number(item.price).toLocaleString()}` : null,
+      change: null,
+      changeText: null,
+      changePct: item.changePct,
+      changePctText: item.changePct != null ? `${item.changePct}%` : null,
+      volume: null,
+      turnover: null,
+      currency: 'TZS',
+      instrumentType: type,
+      sourceUrl: 'https://dse.co.tz/en',
+      sourceNote: 'Added from official DSE market ticker',
+    };
+    bySymbol.set(sym, entry);
+    stocks.push(entry);
+  }
+
+  // Sort: equities first (by rank/price presence), then ETFs, keep stable-ish
+  const typeOrder = { equity: 0, etf: 1, bond: 2 };
+  stocks.sort((a, b) => {
+    const ta = typeOrder[a.instrumentType] ?? 9;
+    const tb = typeOrder[b.instrumentType] ?? 9;
+    if (ta !== tb) return ta - tb;
+    // within type: keep Mansa rank order, then symbol
+    const ra = a.rank ?? 9999;
+    const rb = b.rank ?? 9999;
+    if (ra !== rb) return ra - rb;
+    return a.symbol.localeCompare(b.symbol);
+  });
+  // re-rank
+  stocks.forEach((s, i) => { s.rank = i + 1; });
+
+  return stocks;
+}
+
+async function fetchDSEFallback() {
+  // Fallback: scrape dse.co.tz homepage marquee.
+  const marquee = await fetchDSEMarquee();
+  const stocks = (marquee.items || [])
+    .filter((it) => classifySymbol(it.symbol) !== 'bond')
+    .map((it, i) => ({
+      rank: i + 1,
+      symbol: it.symbol,
+      name: KNOWN_ETF_NAMES[it.symbol] || it.symbol,
+      price: it.price,
+      priceText: it.price != null ? `TZS ${Number(it.price).toLocaleString()}` : null,
+      change: null,
+      changeText: null,
+      changePct: it.changePct,
+      changePctText: it.changePct != null ? `${it.changePct}%` : null,
+      volume: null,
+      turnover: null,
+      currency: 'TZS',
+      instrumentType: classifySymbol(it.symbol),
+      sourceUrl: 'https://dse.co.tz/en',
+    }));
 
   return {
     exchange: 'Dar es Salaam Stock Exchange (DSE)',
     country: 'Tanzania',
     currency: 'TZS',
-    source: 'DSE (dse.co.tz)',
-    sourceUrl: 'https://dse.co.tz/en/all-equities',
+    source: 'Dar es Salaam Stock Exchange (dse.co.tz)',
+    sourceUrl: 'https://dse.co.tz/en',
     marketStatus: null,
     asOf: null,
     fetchedAt: new Date().toISOString(),
@@ -190,14 +349,42 @@ app.get('/api/market/dse', async (req, res) => {
 
     let data;
     let error = null;
-    try {
-      data = await fetchMansaMarkets();
-      if (!data.stocks || data.stocks.length === 0) {
-        throw new Error('No stocks parsed from Mansa Markets');
-      }
-    } catch (e) {
-      error = e.message;
-      console.error('Mansa Markets scrape failed, trying DSE fallback:', e.message);
+    let mansa = null;
+    let marquee = null;
+
+    // Fetch both sources in parallel. Mansa gives rich equity data; DSE gives official ticker incl. ETFs.
+    const [mansaRes, marqueeRes] = await Promise.allSettled([
+      fetchMansaMarkets(),
+      fetchDSEMarquee(),
+    ]);
+
+    if (mansaRes.status === 'fulfilled') mansa = mansaRes.value;
+    else error = mansaRes.reason?.message || String(mansaRes.reason);
+
+    if (marqueeRes.status === 'fulfilled') marquee = marqueeRes.value;
+    else console.error('DSE marquee fetch failed:', marqueeRes.reason?.message || marqueeRes.reason);
+
+    if (mansa && mansa.stocks && mansa.stocks.length > 0) {
+      const merged = mergeMarketData(mansa, marquee);
+      data = {
+        ...mansa,
+        stocks: merged,
+        count: merged.length,
+        sources: [
+          { name: 'Mansa Markets', url: 'https://www.mansamarkets.com/tanzania', note: 'Equity prices/volume/turnover (public)' },
+          ...(marquee ? [{ name: 'Dar es Salaam Stock Exchange', url: 'https://dse.co.tz/en', note: 'Official DSE ticker (used for ETFs and cross-check)' }] : []),
+        ],
+        etfCount: merged.filter((s) => s.instrumentType === 'etf').length,
+        equityCount: merged.filter((s) => s.instrumentType === 'equity').length,
+        merged: true,
+        marqueeError: marqueeRes.status === 'rejected' ? (marqueeRes.reason?.message || String(marqueeRes.reason)) : null,
+      };
+    } else if (marquee && marquee.items && marquee.items.length > 0) {
+      data = await fetchDSEFallback();
+      data.fallback = true;
+      data.primaryError = error;
+    } else {
+      // Last resort: try old DSE table fallback
       try {
         data = await fetchDSEFallback();
         data.fallback = true;

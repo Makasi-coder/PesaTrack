@@ -79,6 +79,9 @@ export default function Market() {
 
   const filtered = useMemo(() => {
     let list = [...stocks];
+    if (typeFilter !== 'all') {
+      list = list.filter((s) => (s.instrumentType || 'equity') === typeFilter);
+    }
     if (query.trim()) {
       const q = query.toLowerCase();
       list = list.filter((s) =>
@@ -107,7 +110,7 @@ export default function Market() {
         list.sort((a, b) => (a.symbol || '').localeCompare(b.symbol || ''));
     }
     return list;
-  }, [stocks, query, sortBy]);
+  }, [stocks, query, sortBy, typeFilter]);
 
   const gainers = stocks.filter((s) => (Number(s.changePct) || 0) > 0).length;
   const losers = stocks.filter((s) => (Number(s.changePct) || 0) < 0).length;
@@ -143,9 +146,9 @@ export default function Market() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <Stat label="Listed companies" value={loading ? '—' : String(stocks.length)} sub={market?.exchange || 'Dar es Salaam Stock Exchange'} />
-        <Stat label="Gainers" value={loading ? '—' : String(gainers)} sub="Stocks up today" tone="text-[#1F8A58]" />
-        <Stat label="Losers" value={loading ? '—' : String(losers)} sub="Stocks down today" tone="text-[#D04A4A]" />
+        <Stat label="Listed instruments" value={loading ? '—' : String(stocks.length)} sub={loading ? (market?.exchange || 'Dar es Salaam Stock Exchange') : `${equityCount} companies · ${etfCount} ETFs`} />
+        <Stat label="Gainers" value={loading ? '—' : String(gainers)} sub="Prices up" tone="text-[#1F8A58]" />
+        <Stat label="Losers" value={loading ? '—' : String(losers)} sub="Prices down" tone="text-[#D04A4A]" />
         <Stat
           label="Market status"
           value={loading ? '—' : (market?.marketStatus === 'open' ? 'Open' : market?.marketStatus === 'closed' ? 'Closed' : '—')}
@@ -220,7 +223,7 @@ export default function Market() {
               <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
               <input
                 className="input !pl-9"
-                placeholder="Search company or symbol..."
+                placeholder="Search company, ETF, or symbol..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -243,13 +246,28 @@ export default function Market() {
               ))}
             </div>
           </div>
+          <div className="flex gap-2 flex-wrap mt-3">
+            {[
+              { id: 'all', label: `All (${stocks.length})` },
+              { id: 'equity', label: `Companies (${equityCount})` },
+              { id: 'etf', label: `ETFs (${etfCount})` },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setTypeFilter(opt.id)}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors ${typeFilter === opt.id ? 'bg-[#18221E] text-white border-[#18221E]' : 'bg-white text-ink-muted border-line hover:bg-[#F7F8F7]'}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2 mt-3 text-[12px] text-ink-muted">
             <Clock size={13} />
             <span>
               {lastUpdated ? `Last updated ${lastUpdated.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'Loading...'}
             </span>
             {market?.source && <span className="text-ink-faint">·</span>}
-            {market?.source && <span className="truncate">Source: {market.source}</span>}
+            {(market?.source || market?.sources) && <span className="truncate">Source: {market.sources ? market.sources.map(s => s.name).join(' + ') : market.source}</span>}
           </div>
         </div>
 
@@ -269,8 +287,8 @@ export default function Market() {
         ) : filtered.length === 0 ? (
           <div className="empty-state py-14">
             <div className="empty-icon"><BarChart3 size={24} /></div>
-            <h3>{stocks.length === 0 ? 'No market data available' : 'No matching companies'}</h3>
-            <p>{stocks.length === 0 ? 'Could not load DSE prices. Try refreshing.' : 'Try a different search term.'}</p>
+            <h3>{stocks.length === 0 ? 'No market data available' : 'No matching instruments'}</h3>
+            <p>{stocks.length === 0 ? 'Could not load DSE prices. Try refreshing.' : 'Try a different search or filter.'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -298,7 +316,10 @@ export default function Market() {
                             {s.symbol.slice(0, 2)}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[14px] font-semibold text-ink">{s.symbol}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-[14px] font-semibold text-ink">{s.symbol}</p>
+                              {s.instrumentType === 'etf' && <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#EEF4FF] text-[#3D63DD] text-[10px] font-bold uppercase tracking-[0.03em]">ETF</span>}
+                            </div>
                             <p className="text-[12px] text-ink-muted truncate max-w-[260px]">{s.name}</p>
                           </div>
                         </div>
@@ -332,15 +353,14 @@ export default function Market() {
         )}
         {!loading && filtered.length > 0 && (
           <div className="px-5 py-3 border-t border-line-light bg-[#FAFAF8] text-[12px] text-ink-muted flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>Showing {filtered.length} of {stocks.length} listed securities</span>
+            <span>Showing {filtered.length} of {stocks.length} listed instruments</span>
             <span>Prices in TZS. Data is for informational use only.</span>
           </div>
         )}
       </div>
 
       <div className="mt-5 p-4 rounded-[14px] bg-[#F7F8F7] border border-line-light text-[12px] text-ink-muted leading-relaxed">
-        <span className="font-semibold text-ink">Note:</span> This page shows refreshable market prices sourced from publicly available DSE market data (via Mansa Markets). Prices may be delayed and are not a substitute for official DSE data or investment advice. For official data, see{' '}
-        <a href="https://dse.co.tz" target="_blank" rel="noreferrer" className="text-primary font-medium underline underline-offset-2">dse.co.tz</a>.
+        <span className="font-semibold text-ink">Note:</span> This page shows refreshable DSE market prices sourced from public market data (Mansa Markets) and cross-checked against the official DSE ticker (<a href="https://dse.co.tz/en" target="_blank" rel="noreferrer" className="text-primary font-medium underline underline-offset-2">dse.co.tz</a>), including listed ETFs. Prices may be delayed and are for informational use only — not investment advice. For official/contractual data, use DSE directly.
       </div>
     </div>
   );
