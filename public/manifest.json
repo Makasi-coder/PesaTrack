@@ -1,0 +1,17 @@
+{
+  "name": "PesaTrack",
+  "short_name": "PesaTrack",
+  "description": "Track expenses, assets, goals and investments in TZS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F7F4",
+  "theme_color": "#0F6E56",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
