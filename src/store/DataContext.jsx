@@ -6,6 +6,8 @@ import {
   signOut,
   updateProfile,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
 } from 'firebase/auth';
 import {
   collection,
@@ -259,6 +261,10 @@ export function DataProvider({ children }) {
       setAuthReady(true);
       return;
     }
+    // Handle Google redirect sign-in result (fallback when popup is blocked)
+    getRedirectResult(fb.auth).catch((err) => {
+      console.error('Redirect sign-in error:', err);
+    });
     const unsub = onAuthStateChanged(fb.auth, (u) => {
       setUser(u);
       setAuthReady(true);
@@ -557,7 +563,17 @@ export function DataProvider({ children }) {
   };
   const loginGoogle = async () => {
     if (!fb.auth || !fb.googleProvider) throw new Error('Firebase is not configured. Add your Firebase config in src/firebase.js to enable cloud sync.');
-    return signInWithPopup(fb.auth, fb.googleProvider);
+    try {
+      return await signInWithPopup(fb.auth, fb.googleProvider);
+    } catch (err) {
+      const code = err?.code || '';
+      // Popup blocked or unsupported in this browser context -> fall back to redirect
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        await signInWithRedirect(fb.auth, fb.googleProvider);
+        return;
+      }
+      throw err;
+    }
   };
   const logout = async () => {
     if (!fb.auth) return;

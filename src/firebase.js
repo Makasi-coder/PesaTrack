@@ -11,7 +11,7 @@ import { getFirestore } from 'firebase/firestore';
  * If left as placeholders, PesaTrack runs in local demo mode (data stored in your browser only).
  */
 export const firebaseConfig = {
-  apiKey: "AIzaSyDHg0cWDYttiOQtM2WsIL9VJJxX83WOS5E",
+  apiKey: "AIzaSyBpijUC-TnrFPrTrjO8X5_f7KYV5KzikWA",
   authDomain: "pesatrack-4ca45.firebaseapp.com",
   projectId: "pesatrack-4ca45",
   storageBucket: "pesatrack-4ca45.firebasestorage.app",
