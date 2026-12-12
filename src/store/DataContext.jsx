@@ -233,9 +233,18 @@ export function DataProvider({ children }) {
   const [data, setData] = useState(() => {
     const local = loadLocal();
     if (local) return normalizeData(local);
-    const seeded = seedData();
-    saveLocal(seeded);
-    return seeded;
+    const empty = normalizeData({
+      accounts: [],
+      transfers: [],
+      expenses: [],
+      assets: [],
+      goals: [],
+      investments: [],
+      categories: DEFAULT_CATEGORIES,
+      settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en' },
+    });
+    saveLocal(empty);
+    return empty;
   });
   const dataRef = useRef(data);
   useEffect(() => { dataRef.current = data; }, [data]);
