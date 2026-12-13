@@ -45,6 +45,7 @@ export default function Market() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('symbol'); // symbol | price | change | gainers | losers
+  const [typeFilter, setTypeFilter] = useState('all'); // all | equity | etf
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchMarket = useCallback(async (isRefresh = false) => {
@@ -115,6 +116,8 @@ export default function Market() {
   const gainers = stocks.filter((s) => (Number(s.changePct) || 0) > 0).length;
   const losers = stocks.filter((s) => (Number(s.changePct) || 0) < 0).length;
   const flat = stocks.filter((s) => (Number(s.changePct) || 0) === 0).length;
+  const equityCount = stocks.filter((s) => (s.instrumentType || 'equity') === 'equity').length;
+  const etfCount = stocks.filter((s) => s.instrumentType === 'etf').length;
 
   // Match user's DSE investments to live prices
   const portfolioReview = useMemo(() => {
