@@ -1,7 +1,102 @@
-import { useState } from 'react';
-import { User, Cloud, CloudOff, LogOut, LogIn, Mail, Lock, UserPlus, Download, Trash2, RefreshCw, Shield, Smartphone, Info, ExternalLink, Sun, Moon, Globe } from 'lucide-react';
-import { useData } from '../store/DataContext';
-import { useT } from '../i18n';
+import { useState, useRef } from 'react';
+import { User, Cloud, CloudOff, LogOut, LogIn, Mail, Lock, UserPlus, Download, Trash2, RefreshCw, Shield, Smartphone, Info, ExternalLink, Sun, Moon, Globe, Upload, FileSpreadsheet } from 'lucide-react';
+import { useData, todayISO } from '../store/DataContext';
+import { useT, categoryLabel } from '../i18n';
+import Modal from '../components/Modal';
+
+function csvEscape(v) {
+  const s = v === null || v === undefined ? '' : String(v);
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function toCSV(rows, columns) {
+  const header = columns.map(csvEscape).join(',');
+  const body = rows.map((r) => columns.map((c) => csvEscape(r[c])).join(','));
+  return [header, ...body].join('\n');
+}
+function parseCSV(text) {
+  const rows = [];
+  let i = 0, field = '', row = [], inQuotes = false;
+  const src = text.replace(/^\uFEFF/, ''); // strip BOM
+  // Auto-detect delimiter from the first line
+  const firstLine = src.split(/\r?\n/)[0] || '';
+  const candidates = [',', ';', '\t'];
+  let delim = ',';
+  let bestCount = -1;
+  for (const c of candidates) {
+    // count occurrences outside quotes (simple heuristic)
+    let count = 0, inQ = false;
+    for (let k = 0; k < firstLine.length; k++) {
+      const ch2 = firstLine[k];
+      if (ch2 === '"') inQ = !inQ;
+      else if (!inQ && ch2 === c) count++;
+    }
+    if (count > bestCount) { bestCount = count; delim = c; }
+  }
+  while (i < src.length) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { field += '"'; i += 2; continue; }
+        inQuotes = false; i++; continue;
+      }
+      field += ch; i++; continue;
+    } else {
+      if (ch === '"') { inQuotes = true; i++; continue; }
+      if (ch === delim) { row.push(field); field = ''; i++; continue; }
+      if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && src[i + 1] === '\n') i++;
+        row.push(field); field = '';
+        if (row.some((c) => c.trim() !== '')) rows.push(row);
+        row = []; i++; continue;
+      }
+      field += ch; i++; continue;
+    }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); if (row.some((c) => c.trim() !== '')) rows.push(row); }
+  if (rows.length === 0) return { headers: [], rows: [] };
+  const headers = rows[0].map((h) => h.trim());
+  const data = rows.slice(1).map((r) => {
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = r[idx] !== undefined ? String(r[idx]).trim() : ''; });
+    return obj;
+  });
+  return { headers, rows: data, delimiter: delim };
+}
+
+function downloadBlob(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function guessMapping(headers) {
+  const lower = headers.map((h) => h.toLowerCase().trim());
+  const find = (...candidates) => {
+    for (const c of candidates) {
+      const idx = lower.findIndex((h) => h === c || h.includes(c));
+      if (idx >= 0) return headers[idx];
+    }
+    return '';
+  };
+  return {
+    date: find('date', 'transaction date', 'posted', 'time'),
+    amount: find('amount', 'value', 'sum', 'total', 'debit', 'credit'),
+    type: find('type', 'record type', 'transaction type', 'kind'),
+    category: find('category', 'group', 'expense category'),
+    note: find('note', 'description', 'details', 'memo', 'narration', 'name', 'title', 'payee'),
+    account: find('account', 'wallet', 'from account', 'source account'),
+    source: find('source', 'income source'),
+    from: find('from', 'from account', 'sender'),
+    to: find('to', 'to account', 'recipient', 'destination'),
+  };
+}
 
 function Section({ title, description, children }) {
   return (
@@ -154,11 +249,18 @@ function AuthBlock() {
 
 export default function Settings() {
   const t = useT();
-  const { settings, updateSettings, data, resetDemoData, clearAllData, configured, user, syncStatus } = useData();
+  const { settings, updateSettings, data, resetDemoData, clearAllData, configured, user, syncStatus, addExpense, addIncome, addTransfer, accounts = [], categories = [], investments = [] } = useData();
   const [name, setName] = useState(settings.displayName || '');
   const [savedMsg, setSavedMsg] = useState('');
   const theme = settings?.theme === 'dark' ? 'dark' : 'light';
   const language = settings?.language === 'sw' ? 'sw' : 'en';
+
+  // CSV import state
+  const fileRef = useRef(null);
+  const [csvImport, setCsvImport] = useState(null); // { headers, rows, fileName, mapping, defaultType }
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+  const [importErr, setImportErr] = useState('');
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -183,6 +285,273 @@ export default function Settings() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportCSV = () => {
+    const accountMap = Object.fromEntries((data.accounts || []).map((a) => [a.id, a.name]));
+    const investmentMap = Object.fromEntries((data.investments || []).map((a) => [a.id, a.name]));
+    const rows = [];
+
+    for (const e of (data.expenses || [])) {
+      rows.push({
+        record_type: 'expense',
+        date: e.date || '',
+        amount: e.amount ?? '',
+        category: e.category || '',
+        source: '',
+        note: e.note || '',
+        account: accountMap[e.accountId] || '',
+        from: '',
+        to: '',
+      });
+    }
+    for (const inc of (data.incomes || [])) {
+      rows.push({
+        record_type: 'income',
+        date: inc.date || '',
+        amount: inc.amount ?? '',
+        category: '',
+        source: inc.source || '',
+        note: inc.note || '',
+        account: accountMap[inc.accountId] || '',
+        from: '',
+        to: '',
+      });
+    }
+    for (const tr of (data.transfers || [])) {
+      const fromType = tr.fromType || 'account';
+      const toType = tr.toType || 'account';
+      const fromId = tr.fromId || tr.fromAccountId;
+      const toId = tr.toId || tr.toAccountId;
+      const fromName = fromType === 'investment' ? (investmentMap[fromId] || '') : (accountMap[fromId] || '');
+      const toName = toType === 'investment' ? (investmentMap[toId] || '') : (accountMap[toId] || '');
+      rows.push({
+        record_type: 'transfer',
+        date: tr.date || '',
+        amount: tr.amount ?? '',
+        category: '',
+        source: '',
+        note: tr.note || '',
+        account: '',
+        from: fromName,
+        to: toName,
+      });
+    }
+
+    rows.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const csv = toCSV(rows, ['record_type', 'date', 'amount', 'category', 'source', 'note', 'account', 'from', 'to']);
+    downloadBlob(csv, `pesatrack-records-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+  };
+
+  const handlePickCSV = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportErr('');
+    setImportMsg('');
+    try {
+      const text = await file.text();
+      const parsed = parseCSV(text);
+      if (!parsed.headers.length) throw new Error('No columns found in the CSV file.');
+      if (!parsed.rows.length) throw new Error('The CSV file has no data rows.');
+      setCsvImport({
+        fileName: file.name,
+        headers: parsed.headers,
+        rows: parsed.rows,
+        mapping: guessMapping(parsed.headers),
+        defaultType: 'expense',
+      });
+    } catch (err) {
+      setImportErr(err?.message || 'Could not read the CSV file.');
+    }
+  };
+
+  const setMap = (key, value) => {
+    setCsvImport((prev) => prev ? ({ ...prev, mapping: { ...prev.mapping, [key]: value } }) : prev);
+  };
+
+  const runImport = async () => {
+    if (!csvImport) return;
+    setImportBusy(true);
+    setImportErr('');
+    setImportMsg('');
+    const { rows, mapping, defaultType } = csvImport;
+    const accountNameToId = Object.fromEntries((data.accounts || []).map((a) => [String(a.name).toLowerCase().trim(), a.id]));
+    const investmentNameToId = Object.fromEntries((data.investments || []).map((a) => [String(a.name).toLowerCase().trim(), a.id]));
+    const categoryIds = new Set((categories || []).map((c) => c.id));
+    const categoryNameToId = {};
+    for (const c of (categories || [])) {
+      categoryNameToId[String(c.name).toLowerCase().trim()] = c.id;
+      categoryNameToId[String(c.id).toLowerCase().trim()] = c.id;
+    }
+    // Built-in aliases for common CSV exports (including Wallet/PesaTrack-style exports)
+    const CATEGORY_ALIASES = {
+      'food & drinks': 'food',
+      'groceries': 'food',
+      'restaurant, fast-food': 'food',
+      'bar, cafe': 'food',
+      'food': 'food',
+      'fuel': 'transport',
+      'public transport': 'transport',
+      'transportation': 'transport',
+      'taxi': 'transport',
+      'parking': 'transport',
+      'vehicle maintenance': 'transport',
+      'spare parts': 'transport',
+      'car wash': 'transport',
+      'vehicle insurance': 'transport',
+      'vehicle': 'transport',
+      'rent': 'rent',
+      'housing': 'rent',
+      'electricity bill': 'utilities',
+      'water bill': 'utilities',
+      'internet': 'utilities',
+      'energy, utilities': 'utilities',
+      'cooking gas': 'utilities',
+      'tv, streaming': 'utilities',
+      'phone, cell phone': 'utilities',
+      'software, apps, games': 'utilities',
+      'health care, doctor': 'health',
+      'drug-store, chemist': 'health',
+      'health and beauty': 'health',
+      'education': 'education',
+      'entertainment': 'entertainment',
+      'culture, sport events': 'entertainment',
+      'active sport, fitness': 'entertainment',
+      'hobbies': 'entertainment',
+      'holiday, trips, hotels': 'entertainment',
+      'shopping': 'shopping',
+      'clothes & shoes': 'shopping',
+      'electronics, accessories': 'shopping',
+      'home, garden': 'shopping',
+      'houseware/ utensils': 'shopping',
+      'jewels, accessories': 'shopping',
+      'services': 'shopping',
+      'maintenance, repairs': 'shopping',
+      'haircut and scrub': 'beauty',
+      'wellness, beauty': 'beauty',
+      'supporting parents': 'social_contributions',
+      'helping relatives': 'social_contributions',
+      'social contributions': 'social_contributions',
+      'charity, gifts': 'social_contributions',
+      'church offerings': 'social_contributions',
+      'burial & condolences': 'social_contributions',
+      'gifts, joy': 'social_contributions',
+      'gifts': 'social_contributions',
+      'wedding contributions': 'social_contributions',
+      'lending, renting': 'social_contributions',
+      'charges, fees': 'transaction_fees',
+      'financial expenses': 'transaction_fees',
+      'fines': 'transaction_fees',
+      'loan, interests': 'transaction_fees',
+      'dues & grants': 'transaction_fees',
+      'savings': 'savings',
+      'financial investments': 'savings',
+      'interests, dividends': 'savings',
+      'income': 'other',
+      'wage, invoices': 'other',
+      'checks, coupons': 'other',
+      'refunds (tax, purchase)': 'other',
+      'lottery, gambling': 'other',
+      'miscellaneous': 'other',
+      'other expenses': 'other',
+      'communication, pc': 'utilities',
+    };
+
+    let imported = 0;
+    let skipped = 0;
+    const errors = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      try {
+        const rawDate = mapping.date ? r[mapping.date] : '';
+        let date = (rawDate || '').slice(0, 10);
+        // handle DD/MM/YYYY or MM/DD/YYYY loosely
+        if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(rawDate)) {
+          const parts = rawDate.split(/[\/\-]/);
+          if (parts.length === 3) {
+            let [a, b, c] = parts;
+            if (c.length === 2) c = '20' + c;
+            // prefer DD/MM/YYYY if a > 12, else keep as DD/MM/YYYY for TZ users
+            const dd = a.padStart(2, '0');
+            const mm = b.padStart(2, '0');
+            if (Number(a) > 12) {
+              date = `${c}-${mm}-${dd}`;
+            } else {
+              // ambiguous; assume DD/MM/YYYY
+              date = `${c}-${mm}-${dd}`;
+            }
+          }
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = todayISO();
+
+        const rawAmount = mapping.amount ? r[mapping.amount] : '';
+        const amount = Math.round(Number(String(rawAmount).replace(/[^0-9.\-]/g, '')));
+        if (!amount || Math.abs(amount) <= 0) { skipped++; continue; }
+
+        const rawType = (mapping.type ? r[mapping.type] : defaultType || '').toLowerCase().trim();
+        let type = defaultType || 'expense';
+        if (rawType.includes('income') || rawType.includes('mapato') || rawType.includes('credit') || rawType === 'in') type = 'income';
+        else if (rawType.includes('transfer') || rawType.includes('uhamisho')) type = 'transfer';
+        else if (rawType.includes('expense') || rawType.includes('matumizi') || rawType.includes('debit') || rawType === 'out') type = 'expense';
+        else if (mapping.type && rawType) type = defaultType || 'expense';
+
+        const note = mapping.note ? (r[mapping.note] || '') : '';
+        const accountName = mapping.account ? String(r[mapping.account] || '').toLowerCase().trim() : '';
+        const accountId = accountNameToId[accountName] || '';
+
+        if (type === 'income') {
+          const source = mapping.source ? (r[mapping.source] || '') : (mapping.category ? (r[mapping.category] || '') : '');
+          await addIncome({ amount: Math.abs(amount), source, note, date, accountId });
+          imported++;
+        } else if (type === 'transfer') {
+          const fromName = mapping.from ? String(r[mapping.from] || '').toLowerCase().trim() : accountName;
+          const toName = mapping.to ? String(r[mapping.to] || '').toLowerCase().trim() : '';
+          const fromAcc = accountNameToId[fromName];
+          const fromInv = investmentNameToId[fromName];
+          const toAcc = accountNameToId[toName];
+          const toInv = investmentNameToId[toName];
+          const fromType = fromAcc ? 'account' : (fromInv ? 'investment' : 'account');
+          const toType = toAcc ? 'account' : (toInv ? 'investment' : 'account');
+          const fromId = fromAcc || fromInv || '';
+          const toId = toAcc || toInv || '';
+          if (!fromId || !toId) { skipped++; continue; }
+          await addTransfer({ fromType, fromId, toType, toId, amount: Math.abs(amount), note, date });
+          imported++;
+        } else {
+          // expense
+          const rawCat = mapping.category ? String(r[mapping.category] || '').toLowerCase().trim() : '';
+          let category = 'other';
+          if (rawCat) {
+            if (categoryNameToId[rawCat]) category = categoryNameToId[rawCat];
+            else if (categoryIds.has(rawCat)) category = rawCat;
+            else if (CATEGORY_ALIASES[rawCat]) category = CATEGORY_ALIASES[rawCat];
+            else {
+              // fuzzy contains match
+              const found = (categories || []).find((c) => rawCat.includes(c.id) || rawCat.includes(String(c.name).toLowerCase()) || String(c.name).toLowerCase().includes(rawCat));
+              if (found) category = found.id;
+              else {
+                // try alias contains match
+                const aliasKey = Object.keys(CATEGORY_ALIASES).find((k) => rawCat.includes(k) || k.includes(rawCat));
+                if (aliasKey) category = CATEGORY_ALIASES[aliasKey];
+              }
+            }
+          }
+          await addExpense({ amount: Math.abs(amount), category, note, date, accountId });
+          imported++;
+        }
+      } catch (err) {
+        skipped++;
+        if (errors.length < 5) errors.push(`Row ${i + 2}: ${err?.message || 'failed'}`);
+      }
+    }
+
+    setImportBusy(false);
+    setImportMsg(`Imported ${imported} record${imported === 1 ? '' : 's'}${skipped ? `, skipped ${skipped}` : ''}.${errors.length ? ' Issues: ' + errors.join(' | ') : ''}`);
+    if (imported > 0) {
+      // keep modal open to show result, but user can close
+    }
   };
 
   const handleClear = async () => {
@@ -277,6 +646,13 @@ export default function Settings() {
             <button className="btn btn-secondary" onClick={handleExport}>
               <Download size={17} /> Export JSON backup
             </button>
+            <button className="btn btn-secondary" onClick={handleExportCSV}>
+              <FileSpreadsheet size={17} /> Export records CSV
+            </button>
+            <button className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
+              <Upload size={17} /> Import CSV
+            </button>
+            <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handlePickCSV} />
             <button className="btn btn-secondary" onClick={handleResetDemo}>
               <RefreshCw size={17} /> Load demo data
             </button>
@@ -284,8 +660,10 @@ export default function Settings() {
               <Trash2 size={17} /> Clear all data
             </button>
           </div>
+          {importErr && <p className="text-[13px] text-[#C04343] mt-3">{importErr}</p>}
+          {importMsg && <p className="text-[13px] text-[#1F8A58] mt-3">{importMsg}</p>}
           <p className="text-[12px] text-ink-muted mt-4 leading-relaxed">
-            Export creates a JSON file with your expenses, assets, goals, and investments. Clearing data only affects this device (and your cloud account if signed in and synced).
+            Export JSON includes all your data. Export CSV includes records (expenses, income, transfers). CSV import lets you map columns from your previous app.
           </p>
         </Section>
 
@@ -327,6 +705,83 @@ export default function Settings() {
           </div>
         </Section>
       </div>
+
+      <Modal open={!!csvImport} onClose={() => { if (!importBusy) setCsvImport(null); }} title="Import CSV" wide>
+        {csvImport && (
+          <div className="space-y-4">
+            <div className="p-3 rounded-[10px] bg-[#F7F8F7] border border-line-light text-[13px] text-ink-muted">
+              <span className="font-medium text-ink">{csvImport.fileName}</span> — {csvImport.rows.length} row{csvImport.rows.length === 1 ? '' : 's'} found.
+            </div>
+
+            <div>
+              <p className="text-[14px] font-semibold text-ink mb-1">Map columns</p>
+              <p className="text-[12px] text-ink-muted mb-3">Match your CSV columns to PesaTrack fields. Leave a field unmapped if it doesn't exist.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  { key: 'date', label: 'Date' },
+                  { key: 'amount', label: 'Amount *' },
+                  { key: 'type', label: 'Type (expense/income/transfer)' },
+                  { key: 'category', label: 'Category (for expenses)' },
+                  { key: 'note', label: 'Note / description' },
+                  { key: 'account', label: 'Account name' },
+                  { key: 'source', label: 'Income source' },
+                  { key: 'from', label: 'Transfer from' },
+                  { key: 'to', label: 'Transfer to' },
+                ].map((f) => (
+                  <div key={f.key}>
+                    <label className="label">{f.label}</label>
+                    <select className="input" value={csvImport.mapping[f.key] || ''} onChange={(e) => setMap(f.key, e.target.value)}>
+                      <option value="">— Not mapped —</option>
+                      {csvImport.headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="label">Default record type (when Type is not mapped)</label>
+                <select className="input" value={csvImport.defaultType} onChange={(e) => setCsvImport((p) => ({ ...p, defaultType: e.target.value }))}>
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                  <option value="transfer">Transfer</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[13px] font-semibold text-ink mb-2">Preview (first 5 rows)</p>
+              <div className="overflow-x-auto border border-line-light rounded-[10px]">
+                <table className="w-full min-w-[520px] text-[12px]">
+                  <thead>
+                    <tr className="bg-[#FAFAF8] border-b border-line-light">
+                      {csvImport.headers.slice(0, 6).map((h) => <th key={h} className="text-left px-3 py-2 font-semibold text-ink-muted">{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-light">
+                    {csvImport.rows.slice(0, 5).map((r, idx) => (
+                      <tr key={idx}>
+                        {csvImport.headers.slice(0, 6).map((h) => <td key={h} className="px-3 py-2 text-ink-muted truncate max-w-[180px]">{r[h]}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {importErr && <div className="px-3 py-2.5 rounded-[10px] bg-danger-soft text-[#C04343] text-[13px]">{importErr}</div>}
+            {importMsg && <div className="px-3 py-2.5 rounded-[10px] bg-success-soft text-[#1F8A58] text-[13px]">{importMsg}</div>}
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button type="button" className="btn btn-secondary" onClick={() => setCsvImport(null)} disabled={importBusy}>Close</button>
+              <button type="button" className="btn btn-primary" onClick={runImport} disabled={importBusy}>
+                {importBusy ? 'Importing...' : `Import ${csvImport.rows.length} rows`}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
