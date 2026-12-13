@@ -9,6 +9,7 @@ import Investments from './pages/Investments';
 import Market from './pages/Market';
 import Settings from './pages/Settings';
 import Accounts from './pages/Accounts';
+import Records from './pages/Records';
 import AuthPage from './pages/AuthPage';
 import { BrandMark } from './components/Layout';
 
@@ -53,6 +54,7 @@ function AppRoutes() {
           <Route element={<Layout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/accounts" element={<Accounts />} />
+            <Route path="/records" element={<Records />} />
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/assets" element={<Assets />} />
             <Route path="/goals" element={<Goals />} />

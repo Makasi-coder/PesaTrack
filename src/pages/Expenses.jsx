@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Search, Trash2, Pencil, X, Calendar, Filter, Receipt, Landmark } from 'lucide-react';
 import { useData, todayISO, monthISO } from '../store/DataContext';
 import Modal from '../components/Modal';
@@ -125,7 +126,6 @@ export default function Expenses() {
   const accounts = data.accounts || [];
   const accountMap = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts]);
 
-  const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState('');
   const [filterCat, setFilterCat] = useState('all');
@@ -174,11 +174,6 @@ export default function Expenses() {
     return groups;
   }, [filtered]);
 
-  const handleAdd = async (payload) => {
-    await addExpense(payload);
-    setShowAdd(false);
-  };
-
   const handleEdit = async (payload) => {
     await updateExpense(editing.id, payload);
     setEditing(null);
@@ -197,9 +192,9 @@ export default function Expenses() {
           <h2 className="text-[26px] sm:text-[30px] font-bold text-ink tracking-[-0.02em]">{t('exp.title')}</h2>
           <p className="text-[14px] text-ink-muted mt-1.5">{t('exp.subtitle')}</p>
         </div>
-        <button className="btn btn-primary self-start sm:self-auto" onClick={() => setShowAdd(true)}>
-          <Plus size={18} /> {t('exp.add')}
-        </button>
+        <Link to="/records" className="btn btn-primary self-start sm:self-auto">
+          <Plus size={18} /> {t('records.add')}
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -274,9 +269,9 @@ export default function Expenses() {
             <h3>{t('exp.noFound')}</h3>
             <p>{expenses.length === 0 ? t('exp.noneYet') : t('exp.tryDifferent')}</p>
             {expenses.length === 0 && (
-              <button className="btn btn-primary btn-sm mt-5" onClick={() => setShowAdd(true)}>
-                <Plus size={16} /> Add expense
-              </button>
+              <Link to="/records" className="btn btn-primary btn-sm mt-5 inline-flex">
+                <Plus size={16} /> {t('records.add')}
+              </Link>
             )}
           </div>
         ) : (
@@ -340,16 +335,6 @@ export default function Expenses() {
           </div>
         )}
       </div>
-
-      <Modal open={showAdd} onClose={() => setShowAdd(false)} title={t('exp.add')}>
-        <ExpenseForm
-          categories={categories}
-          accounts={accounts}
-          onSubmit={handleAdd}
-          onCancel={() => setShowAdd(false)}
-          submitLabel={t('exp.add')}
-        />
-      </Modal>
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={t('exp.edit')}>
         {editing && (

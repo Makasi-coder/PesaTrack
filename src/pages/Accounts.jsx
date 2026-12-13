@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Pencil, Trash2, ArrowLeftRight, Landmark, Smartphone, Banknote, Wallet, X } from 'lucide-react';
 import { useData, todayISO } from '../store/DataContext';
 import Modal from '../components/Modal';
@@ -163,28 +164,18 @@ function TransferForm({ accounts, onSubmit, onCancel }) {
 
 export default function Accounts() {
   const t = useT();
-  const { accounts, transfers, addAccount, updateAccount, removeAccount, addTransfer, removeTransfer } = useData();
+  const { accounts, transfers, investments = [], addAccount, updateAccount, removeAccount, addTransfer, removeTransfer } = useData();
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [showTransfer, setShowTransfer] = useState(false);
-  const [err, setErr] = useState('');
 
   const total = useMemo(() => accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0), [accounts]);
   const sortedTransfers = useMemo(() => [...transfers].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')), [transfers]);
   const accountMap = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts]);
+  const investmentMap = useMemo(() => Object.fromEntries((investments || []).map((a) => [a.id, a])), [investments]);
 
   const handleAdd = async (payload) => { await addAccount(payload); setShowAdd(false); };
   const handleEdit = async (payload) => { await updateAccount(editing.id, payload); setEditing(null); };
   const handleDelete = async (id) => { if (confirm(t('accounts.deleteConfirm'))) await removeAccount(id); };
-  const handleTransfer = async (payload) => {
-    try {
-      setErr('');
-      await addTransfer(payload);
-      setShowTransfer(false);
-    } catch (e) {
-      setErr(e.message || 'Transfer failed');
-    }
-  };
 
   return (
     <div className="page-wrap">
@@ -195,9 +186,9 @@ export default function Accounts() {
           <p className="text-[14px] text-ink-muted mt-1.5">{t('dash.accountsSub')}</p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
-          <button className="btn btn-secondary" onClick={() => setShowTransfer(true)} disabled={accounts.length < 2}>
+          <Link to="/records" className="btn btn-secondary">
             <ArrowLeftRight size={17} /> {t('dash.transfer')}
-          </button>
+          </Link>
           <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
             <Plus size={18} /> {t('accounts.add')}
           </button>
@@ -286,19 +277,23 @@ export default function Accounts() {
         <div className="px-5 py-4 border-b border-line-light flex items-center justify-between gap-3">
           <div>
             <h3 className="text-[16px] font-bold text-ink">{t('accounts.transfer')}</h3>
-            <p className="text-[12px] text-ink-muted mt-0.5">Move money between your accounts.</p>
+            <p className="text-[12px] text-ink-muted mt-0.5">Move money between accounts and investments.</p>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowTransfer(true)} disabled={accounts.length < 2}>
+          <Link to="/records" className="btn btn-secondary btn-sm">
             <ArrowLeftRight size={15} /> {t('dash.transfer')}
-          </button>
+          </Link>
         </div>
         {sortedTransfers.length === 0 ? (
           <div className="p-8 text-center text-[14px] text-ink-muted">No transfers yet.</div>
         ) : (
           <div className="divide-y divide-line-light">
             {sortedTransfers.map((tr) => {
-              const from = accountMap[tr.fromAccountId];
-              const to = accountMap[tr.toAccountId];
+              const fromType = tr.fromType || 'account';
+              const toType = tr.toType || 'account';
+              const fromId = tr.fromId || tr.fromAccountId;
+              const toId = tr.toId || tr.toAccountId;
+              const fromName = fromType === 'investment' ? (investmentMap[fromId]?.name || 'Investment') : (accountMap[fromId]?.name || 'Account');
+              const toName = toType === 'investment' ? (investmentMap[toId]?.name || 'Investment') : (accountMap[toId]?.name || 'Account');
               return (
                 <div key={tr.id} className="px-5 py-3.5 flex items-center gap-3">
                   <div className="w-9 h-9 rounded-[10px] bg-primary-soft text-primary flex items-center justify-center flex-shrink-0">
@@ -306,12 +301,12 @@ export default function Accounts() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-ink truncate">
-                      {(from?.name || 'Account')} <span className="text-ink-muted">→</span> {(to?.name || 'Account')}
+                      {fromName} <span className="text-ink-muted">→</span> {toName}
                     </p>
                     <p className="text-[12px] text-ink-muted">{tr.note ? `${tr.note} · ` : ''}{formatDate(tr.date)}</p>
                   </div>
                   <p className="text-[14px] font-semibold text-ink tabular-nums">{formatTZS(tr.amount)}</p>
-                  <button className="p-2 text-ink-muted hover:text-[#D04A4A] hover:bg-danger-soft rounded-lg" onClick={() => { if (confirm('Delete this transfer? This will reverse the balance change.')) removeTransfer(tr.id); }} aria-label="Delete transfer">
+                  <button className="p-2 text-ink-muted hover:text-[#D04A4A] hover:bg-danger-soft rounded-lg" onClick={() => { if (confirm('Delete this transfer? This will reverse the balance/value change.')) removeTransfer(tr.id); }} aria-label="Delete transfer">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -327,10 +322,7 @@ export default function Accounts() {
       <Modal open={!!editing} onClose={() => setEditing(null)} title={t('accounts.edit')}>
         {editing && <AccountForm initial={{ name: editing.name, type: editing.type, balance: editing.balance, color: editing.color || COLORS[0] }} onSubmit={handleEdit} onCancel={() => setEditing(null)} submitLabel={t('common.saveChanges')} />}
       </Modal>
-      <Modal open={showTransfer} onClose={() => { setShowTransfer(false); setErr(''); }} title={t('accounts.transfer')}>
-        {err && <div className="mb-4 px-3 py-2.5 rounded-[10px] bg-danger-soft text-[#C04343] text-[13px]">{err}</div>}
-        <TransferForm accounts={accounts} onSubmit={handleTransfer} onCancel={() => { setShowTransfer(false); setErr(''); }} />
-      </Modal>
+
     </div>
   );
 }

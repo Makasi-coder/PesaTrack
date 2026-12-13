@@ -297,7 +297,7 @@ export default function Settings() {
             </div>
             <span className="text-[12px] font-medium text-primary">{t('footer.by')}</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             <div className="p-4 rounded-[12px] bg-[#F7F8F7] border border-line-light">
               <div className="flex items-center gap-2 mb-2 text-ink">
                 <WalletIcon />
@@ -311,28 +311,18 @@ export default function Settings() {
                 <li>• DSE share prices (refreshable)</li>
               </ul>
             </div>
-            <div className="p-4 rounded-[12px] bg-[#F7F8F7] border border-line-light">
-              <div className="flex items-center gap-2 mb-2 text-ink">
-                <Shield size={17} className="text-primary" />
-                <p className="text-[14px] font-semibold">Storage & sync</p>
-              </div>
-              <ul className="text-[13px] text-ink-muted space-y-1.5 leading-relaxed">
-                <li>• <span className="font-medium text-ink">Local mode:</span> data stays in your browser.</li>
-                <li>• <span className="font-medium text-ink">Cloud mode:</span> sign in with Firebase to sync across devices.</li>
-                <li>• You can export a JSON backup anytime.</li>
-              </ul>
-              <div className="mt-3 text-[12px] text-ink-muted">
-                Status: {configured ? (user ? `Signed in (${syncStatus})` : 'Firebase configured, signed out') : 'Local demo mode'}
-              </div>
-            </div>
           </div>
           <div className="mt-4 p-4 rounded-[12px] bg-primary-soft border border-[#D3E8E1] flex items-start gap-3">
             <Smartphone size={18} className="text-primary mt-0.5 flex-shrink-0" />
             <div>
               <p className="text-[14px] font-semibold text-ink">Install on your phone</p>
               <p className="text-[13px] text-ink-muted mt-1 leading-relaxed">
-                This web app is PWA-ready. On Android Chrome, open the menu and choose <span className="font-medium text-ink">"Add to Home screen"</span> to install it like an app.
+                This web app is PWA-ready. You can install it like an app from your browser.
               </p>
+              <div className="mt-3 space-y-2 text-[13px] text-ink-muted leading-relaxed">
+                <p><span className="font-medium text-ink">Android (Chrome):</span> Open the browser menu (⋮) and tap <span className="font-medium text-ink">"Add to Home screen"</span> or <span className="font-medium text-ink">"Install app"</span>.</p>
+                <p><span className="font-medium text-ink">iPhone (Safari):</span> Tap the <span className="font-medium text-ink">Share</span> button, scroll down, then tap <span className="font-medium text-ink">"Add to Home Screen"</span> and confirm <span className="font-medium text-ink">Add</span>.</p>
+              </div>
             </div>
           </div>
         </Section>

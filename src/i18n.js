@@ -3,6 +3,7 @@ import { useData } from './store/DataContext';
 const en = {
   // Nav
   'nav.home': 'Home',
+  'nav.records': 'Records',
   'nav.expenses': 'Expenses',
   'nav.assets': 'Assets',
   'nav.goals': 'Goals',
@@ -11,6 +12,27 @@ const en = {
   'nav.settings': 'Settings',
   'nav.more': 'More',
   'nav.menu': 'Menu',
+
+  // Records
+  'records.title': 'Records',
+  'records.subtitle': 'Add and track expenses, income, and transfers in one place.',
+  'records.add': 'Add record',
+  'records.expense': 'Expense',
+  'records.income': 'Income',
+  'records.transfer': 'Transfer',
+  'records.allRecords': 'All records',
+  'records.noRecords': 'No records yet.',
+  'records.addFirst': 'Add your first expense, income, or transfer.',
+  'records.from': 'From',
+  'records.to': 'To',
+  'records.account': 'Account',
+  'records.investment': 'Investment',
+  'records.source': 'Source',
+  'records.incomeTo': 'Deposit to account',
+  'records.incomeSource': 'Income source',
+  'records.selectAccount': 'Select account',
+  'records.selectInvestment': 'Select investment',
+  'records.deleteConfirm': 'Delete this record? This may reverse balance changes.',
 
   // Common
   'common.add': 'Add',
@@ -184,6 +206,7 @@ const en = {
 
 const sw = {
   'nav.home': 'Nyumbani',
+  'nav.records': 'Rekodi',
   'nav.expenses': 'Matumizi',
   'nav.assets': 'Mali',
   'nav.goals': 'Malengo',
@@ -192,6 +215,26 @@ const sw = {
   'nav.settings': 'Mipangilio',
   'nav.more': 'Zaidi',
   'nav.menu': 'Menyu',
+
+  'records.title': 'Rekodi',
+  'records.subtitle': 'Ongeza na fuatilia matumizi, mapato, na uhamisho mahali pamoja.',
+  'records.add': 'Ongeza rekodi',
+  'records.expense': 'Matumizi',
+  'records.income': 'Mapato',
+  'records.transfer': 'Uhamisho',
+  'records.allRecords': 'Rekodi zote',
+  'records.noRecords': 'Bado hakuna rekodi.',
+  'records.addFirst': 'Ongeza matumizi, mapato, au uhamisho wako wa kwanza.',
+  'records.from': 'Kutoka',
+  'records.to': 'Kwenda',
+  'records.account': 'Akaunti',
+  'records.investment': 'Uwekezaji',
+  'records.source': 'Chanzo',
+  'records.incomeTo': 'Weka kwenye akaunti',
+  'records.incomeSource': 'Chanzo cha mapato',
+  'records.selectAccount': 'Chagua akaunti',
+  'records.selectInvestment': 'Chagua uwekezaji',
+  'records.deleteConfirm': 'Futa rekodi hii? Hii inaweza kurejesha mabadiliko ya salio.',
 
   'common.add': 'Ongeza',
   'common.edit': 'Hariri',

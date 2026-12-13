@@ -10,6 +10,7 @@ import {
   Menu,
   X,
   Landmark,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useData } from '../store/DataContext';
@@ -20,6 +21,7 @@ function useNavItems() {
   return [
     { to: '/', label: t('nav.home'), icon: LayoutDashboard },
     { to: '/accounts', label: t('dash.accounts'), icon: Landmark },
+    { to: '/records', label: t('nav.records'), icon: ArrowLeftRight },
     { to: '/expenses', label: t('nav.expenses'), icon: Receipt },
     { to: '/assets', label: t('nav.assets'), icon: Wallet },
     { to: '/goals', label: t('nav.goals'), icon: Target },
@@ -234,7 +236,7 @@ function MobileBottomNav() {
   const items = [
     { to: '/', label: t('nav.home'), icon: LayoutDashboard },
     { to: '/accounts', label: t('dash.accounts'), icon: Landmark },
-    { to: '/expenses', label: t('nav.expenses'), icon: Receipt },
+    { to: '/records', label: t('nav.records'), icon: ArrowLeftRight },
     { to: '/market', label: t('nav.market'), icon: BarChart3 },
     { to: '/settings', label: t('nav.more'), icon: Settings },
   ];

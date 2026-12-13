@@ -85,6 +85,7 @@ function seedData() {
     transfers: [
       { id: uid(), fromAccountId: acc1, toAccountId: acc2, amount: 100000, note: 'Mobile money top up', date: d(3), createdAt: new Date().toISOString() },
     ],
+    incomes: [],
     expenses: [
       { id: uid(), amount: 45000, category: 'food', note: 'Supermarket groceries', date: d(1), createdAt: new Date().toISOString(), accountId: acc1 },
       { id: uid(), amount: 15000, category: 'transport', note: 'Bolt rides', date: d(1), createdAt: new Date().toISOString(), accountId: acc2 },
@@ -170,6 +171,7 @@ function seedData() {
       seeded: true,
       theme: 'light',
       language: 'en',
+      dashboardWidgets: ['stats','accounts','spending','recent','goals','investments'],
     },
     categories: DEFAULT_CATEGORIES,
   };
@@ -198,10 +200,11 @@ function normalizeData(d) {
     accounts: [],
     transfers: [],
     expenses: [],
+    incomes: [],
     assets: [],
     goals: [],
     investments: [],
-    settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en' },
+    settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en', dashboardWidgets: ['stats','accounts','spending','recent','goals','investments'] },
     categories: DEFAULT_CATEGORIES,
   };
   if (!d || typeof d !== 'object') return base;
@@ -218,6 +221,7 @@ function normalizeData(d) {
     accounts: Array.isArray(d.accounts) ? d.accounts : [],
     transfers: Array.isArray(d.transfers) ? d.transfers : [],
     expenses: Array.isArray(d.expenses) ? d.expenses : [],
+    incomes: Array.isArray(d.incomes) ? d.incomes : [],
     assets: Array.isArray(d.assets) ? d.assets : [],
     goals: Array.isArray(d.goals) ? d.goals : [],
     investments: Array.isArray(d.investments) ? d.investments : [],
@@ -239,11 +243,12 @@ export function DataProvider({ children }) {
       accounts: [],
       transfers: [],
       expenses: [],
+      incomes: [],
       assets: [],
       goals: [],
       investments: [],
       categories: DEFAULT_CATEGORIES,
-      settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en' },
+      settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en', dashboardWidgets: ['stats','accounts','spending','recent','goals','investments'] },
     });
     saveLocal(empty);
     return empty;
@@ -426,24 +431,66 @@ export function DataProvider({ children }) {
   };
 
   // Transfers
+  const adjustTransferEndpoint = async (type, id, delta, reverse = false) => {
+    // delta is the signed effect on the destination when applying transfer (positive means money arrives)
+    // For "from" side we apply -amount; for "to" side we apply +amount. Reverse flips the sign.
+    const amount = Math.round(Number(delta) || 0);
+    if (!id || !amount) return;
+    const effective = reverse ? -amount : amount;
+    if (type === 'investment') {
+      const inv = (dataRef.current.investments || []).find((x) => x.id === id);
+      if (!inv) return;
+      const nextCurrent = Math.round((Number(inv.currentValue) || 0) + effective);
+      const nextInvested = Math.round((Number(inv.amountInvested) || 0) + effective);
+      await upsertItem('investments', {
+        ...inv,
+        currentValue: nextCurrent,
+        amountInvested: Math.max(0, nextInvested),
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    // default: account
+    const acc = (dataRef.current.accounts || []).find((x) => x.id === id);
+    if (!acc) return;
+    await upsertItem('accounts', {
+      ...acc,
+      balance: Math.round((Number(acc.balance) || 0) + effective),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
   const addTransfer = async (payload) => {
+    const fromType = payload.fromType || 'account';
+    const toType = payload.toType || 'account';
+    const fromId = payload.fromId || payload.fromAccountId || '';
+    const toId = payload.toId || payload.toAccountId || '';
     const transfer = {
       ...payload,
       id: payload.id || uid(),
+      fromType,
+      toType,
+      fromId,
+      toId,
+      // keep legacy fields for backward compat
+      fromAccountId: fromType === 'account' ? fromId : (payload.fromAccountId || ''),
+      toAccountId: toType === 'account' ? toId : (payload.toAccountId || ''),
       amount: Math.round(Number(payload.amount) || 0),
       createdAt: payload.createdAt || new Date().toISOString(),
     };
     const amount = Number(transfer.amount) || 0;
     if (amount <= 0) throw new Error('Transfer amount must be greater than 0');
-    if (!transfer.fromAccountId || !transfer.toAccountId) throw new Error('Select both accounts');
-    if (transfer.fromAccountId === transfer.toAccountId) throw new Error('Choose two different accounts');
+    if (!fromId || !toId) throw new Error('Select both source and destination');
+    if (fromType === toType && fromId === toId) throw new Error('Choose two different accounts/investments');
 
-    const from = (dataRef.current.accounts || []).find((a) => a.id === transfer.fromAccountId);
-    const to = (dataRef.current.accounts || []).find((a) => a.id === transfer.toAccountId);
-    if (!from || !to) throw new Error('Account not found');
+    // Validate endpoints exist
+    if (fromType === 'account' && !(dataRef.current.accounts || []).find((a) => a.id === fromId)) throw new Error('Source account not found');
+    if (toType === 'account' && !(dataRef.current.accounts || []).find((a) => a.id === toId)) throw new Error('Destination account not found');
+    if (fromType === 'investment' && !(dataRef.current.investments || []).find((a) => a.id === fromId)) throw new Error('Source investment not found');
+    if (toType === 'investment' && !(dataRef.current.investments || []).find((a) => a.id === toId)) throw new Error('Destination investment not found');
 
-    await upsertItem('accounts', { ...from, balance: Math.round((Number(from.balance) || 0) - amount), updatedAt: new Date().toISOString() });
-    await upsertItem('accounts', { ...to, balance: Math.round((Number(to.balance) || 0) + amount), updatedAt: new Date().toISOString() });
+    await adjustTransferEndpoint(fromType, fromId, -amount);
+    await adjustTransferEndpoint(toType, toId, amount);
     await upsertItem('transfers', transfer);
     return transfer;
   };
@@ -452,11 +499,13 @@ export function DataProvider({ children }) {
     const t = (dataRef.current.transfers || []).find((x) => x.id === id);
     if (!t) return;
     const amount = Number(t.amount) || 0;
-    const from = (dataRef.current.accounts || []).find((a) => a.id === t.fromAccountId);
-    const to = (dataRef.current.accounts || []).find((a) => a.id === t.toAccountId);
+    const fromType = t.fromType || 'account';
+    const toType = t.toType || 'account';
+    const fromId = t.fromId || t.fromAccountId || '';
+    const toId = t.toId || t.toAccountId || '';
     // reverse transfer
-    if (from) await upsertItem('accounts', { ...from, balance: Math.round((Number(from.balance) || 0) + amount), updatedAt: new Date().toISOString() });
-    if (to) await upsertItem('accounts', { ...to, balance: Math.round((Number(to.balance) || 0) - amount), updatedAt: new Date().toISOString() });
+    await adjustTransferEndpoint(fromType, fromId, -amount, true); // reverse: give back to source
+    await adjustTransferEndpoint(toType, toId, amount, true);     // reverse: take back from destination
     await deleteItem('transfers', id);
   };
 
@@ -523,6 +572,68 @@ export function DataProvider({ children }) {
     return deleteItem('expenses', id);
   };
 
+  // Incomes (with account balance adjustment)
+  const addIncome = async (payload) => {
+    const income = { ...payload, id: payload.id || uid(), createdAt: payload.createdAt || new Date().toISOString() };
+    const amount = Math.round(Number(income.amount) || 0);
+    if (income.accountId) {
+      const acc = (dataRef.current.accounts || []).find((a) => a.id === income.accountId);
+      if (acc) {
+        await upsertItem('accounts', { ...acc, balance: Math.round((Number(acc.balance) || 0) + amount), updatedAt: new Date().toISOString() });
+      }
+    }
+    return upsertItem('incomes', { ...income, amount });
+  };
+
+  const updateIncome = async (id, patch) => {
+    const existing = (dataRef.current.incomes || []).find((e) => e.id === id);
+    if (!existing) return upsertItem('incomes', { ...patch, id });
+
+    const oldAmount = Math.round(Number(existing.amount) || 0);
+    const newAmount = Math.round(Number(patch.amount ?? existing.amount) || 0);
+    const oldAccountId = existing.accountId || '';
+    const newAccountId = (patch.accountId !== undefined ? patch.accountId : existing.accountId) || '';
+
+    if (oldAccountId === newAccountId) {
+      if (oldAccountId) {
+        const acc = (dataRef.current.accounts || []).find((a) => a.id === oldAccountId);
+        if (acc) {
+          const net = newAmount - oldAmount; // income: more means add more
+          if (net !== 0) {
+            await upsertItem('accounts', { ...acc, balance: Math.round((Number(acc.balance) || 0) + net), updatedAt: new Date().toISOString() });
+          }
+        }
+      }
+    } else {
+      // reverse old, apply new
+      if (oldAccountId) {
+        const oldAcc = (dataRef.current.accounts || []).find((a) => a.id === oldAccountId);
+        if (oldAcc) {
+          await upsertItem('accounts', { ...oldAcc, balance: Math.round((Number(oldAcc.balance) || 0) - oldAmount), updatedAt: new Date().toISOString() });
+        }
+      }
+      if (newAccountId) {
+        const newAcc = (dataRef.current.accounts || []).find((a) => a.id === newAccountId);
+        if (newAcc) {
+          await upsertItem('accounts', { ...newAcc, balance: Math.round((Number(newAcc.balance) || 0) + newAmount), updatedAt: new Date().toISOString() });
+        }
+      }
+    }
+
+    return upsertItem('incomes', { ...existing, ...patch, id, amount: newAmount });
+  };
+
+  const removeIncome = async (id) => {
+    const existing = (dataRef.current.incomes || []).find((e) => e.id === id);
+    if (existing && existing.accountId) {
+      const acc = (dataRef.current.accounts || []).find((a) => a.id === existing.accountId);
+      if (acc) {
+        await upsertItem('accounts', { ...acc, balance: Math.round((Number(acc.balance) || 0) - Math.round(Number(existing.amount) || 0)), updatedAt: new Date().toISOString() });
+      }
+    }
+    return deleteItem('incomes', id);
+  };
+
   const addAsset = (payload) => upsertItem('assets', { ...payload, id: payload.id || uid(), updatedAt: new Date().toISOString() });
   const updateAsset = (id, patch) => upsertItem('assets', { ...patch, id, updatedAt: new Date().toISOString() });
   const removeAsset = (id) => deleteItem('assets', id);
@@ -586,7 +697,7 @@ export function DataProvider({ children }) {
     saveLocal(seeded);
   };
   const clearAllData = () => {
-    const empty = { accounts: [], transfers: [], expenses: [], assets: [], goals: [], investments: [], categories: DEFAULT_CATEGORIES, settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en' } };
+    const empty = { accounts: [], transfers: [], expenses: [], incomes: [], assets: [], goals: [], investments: [], categories: DEFAULT_CATEGORIES, settings: { displayName: '', currency: 'TZS', seeded: false, theme: 'light', language: 'en', dashboardWidgets: ['stats','accounts','spending','recent','goals','investments'] } };
     setData(empty);
     saveLocal(empty);
   };
@@ -598,12 +709,14 @@ export function DataProvider({ children }) {
     configured,
     syncStatus,
     categories: data.categories || DEFAULT_CATEGORIES,
-    settings: data.settings || { currency: 'TZS', theme: 'light', language: 'en' },
+    settings: data.settings || { currency: 'TZS', theme: 'light', language: 'en', dashboardWidgets: ['stats','accounts','spending','recent','goals','investments'] },
     accounts: data.accounts || [],
     transfers: data.transfers || [],
+    incomes: data.incomes || [],
     addAccount, updateAccount, removeAccount,
     addTransfer, removeTransfer,
     addExpense, updateExpense, removeExpense,
+    addIncome, updateIncome, removeIncome,
     addAsset, updateAsset, removeAsset,
     addGoal, updateGoal, removeGoal,
     addInvestment, updateInvestment, removeInvestment, addInvestmentSnapshot,
