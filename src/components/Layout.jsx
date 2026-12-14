@@ -163,7 +163,6 @@ function Sidebar({ mobileOpen, setMobileOpen }) {
               Track accounts, expenses, goals, investments &amp; DSE prices — in one place.
             </p>
           </div>
-          <p className="text-[11px] text-ink-faint mt-4 px-1">{t('footer.by')}</p>
         </div>
       </aside>
     </>
@@ -265,14 +264,6 @@ function MobileBottomNav() {
   );
 }
 
-function Footer() {
-  const t = useT();
-  return (
-    <footer className="px-5 md:px-7 py-4 pb-[calc(var(--nav-height)+10px)] md:pb-5 text-center md:text-left">
-      <p className="text-[12px] text-ink-muted">{t('footer.by')}</p>
-    </footer>
-  );
-}
 
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -292,7 +283,6 @@ export default function Layout() {
         <main className="flex-1">
           <Outlet />
         </main>
-        <Footer />
         <MobileBottomNav />
       </div>
     </div>

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, ArrowLeftRight, Landmark, Smartphone, Banknote, Wallet, X } from 'lucide-react';
-import { useData, todayISO } from '../store/DataContext';
+import { Plus, Pencil, Trash2, ArrowLeftRight, Landmark, Smartphone, Banknote, Wallet } from 'lucide-react';
+import { useData } from '../store/DataContext';
 import Modal from '../components/Modal';
+import RecordForm from '../components/RecordForm';
 import { formatTZS, formatDate } from '../utils/format';
 import { useT } from '../i18n';
 
@@ -100,73 +100,18 @@ function AccountForm({ initial, onSubmit, onCancel, submitLabel }) {
   );
 }
 
-function TransferForm({ accounts, onSubmit, onCancel }) {
-  const t = useT();
-  const [form, setForm] = useState({
-    fromAccountId: accounts[0]?.id || '',
-    toAccountId: accounts[1]?.id || accounts[0]?.id || '',
-    amount: '',
-    note: '',
-    date: todayISO(),
-  });
-  const [err, setErr] = useState('');
-
-  const handle = (e) => {
-    e.preventDefault();
-    const amount = Number(form.amount);
-    if (!form.fromAccountId || !form.toAccountId) { setErr('Select both accounts.'); return; }
-    if (form.fromAccountId === form.toAccountId) { setErr('Choose two different accounts.'); return; }
-    if (!amount || amount <= 0) { setErr('Enter a valid amount.'); return; }
-    setErr('');
-    onSubmit({ ...form, amount: Math.round(amount) });
-  };
-
-  return (
-    <form onSubmit={handle} className="space-y-4">
-      {err && <div className="px-3 py-2.5 rounded-[10px] bg-danger-soft text-[#C04343] text-[13px]">{err}</div>}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="label">{t('accounts.transferFrom')}</label>
-          <select className="input" value={form.fromAccountId} onChange={(e) => setForm({ ...form, fromAccountId: e.target.value })}>
-            <option value="">Select account</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({formatTZS(a.balance)})</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label">{t('accounts.transferTo')}</label>
-          <select className="input" value={form.toAccountId} onChange={(e) => setForm({ ...form, toAccountId: e.target.value })}>
-            <option value="">Select account</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="label">{t('accounts.transferAmount')}</label>
-          <input className="input" type="number" min="0" step="1" inputMode="numeric" placeholder="e.g. 50000" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-        </div>
-        <div>
-          <label className="label">{t('common.date')}</label>
-          <input className="input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
-        </div>
-      </div>
-      <div>
-        <label className="label">{t('accounts.transferNote')}</label>
-        <input className="input" placeholder="e.g. Top up M-Pesa" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-      </div>
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
-        <button type="submit" className="btn btn-primary">{t('accounts.send')}</button>
-      </div>
-    </form>
-  );
-}
-
 export default function Accounts() {
   const t = useT();
-  const { accounts, transfers, investments = [], addAccount, updateAccount, removeAccount, addTransfer, removeTransfer } = useData();
+  const { accounts, transfers, investments = [], categories = [], addAccount, updateAccount, removeAccount, addTransfer, addExpense, addIncome, removeTransfer } = useData();
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [showAddRecord, setShowAddRecord] = useState(false);
+  const [addRecordType, setAddRecordType] = useState('transfer');
+
+  const openAddRecord = (type = 'transfer') => { setAddRecordType(type); setShowAddRecord(true); };
+  const handleAddExpense = async (payload) => { await addExpense(payload); setShowAddRecord(false); };
+  const handleAddIncome = async (payload) => { await addIncome(payload); setShowAddRecord(false); };
+  const handleAddTransfer = async (payload) => { await addTransfer(payload); setShowAddRecord(false); };
 
   const total = useMemo(() => accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0), [accounts]);
   const sortedTransfers = useMemo(() => [...transfers].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')), [transfers]);
@@ -186,9 +131,9 @@ export default function Accounts() {
           <p className="text-[14px] text-ink-muted mt-1.5">{t('dash.accountsSub')}</p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
-          <Link to="/records" className="btn btn-secondary">
+          <button type="button" className="btn btn-secondary" onClick={() => openAddRecord('transfer')}>
             <ArrowLeftRight size={17} /> {t('dash.transfer')}
-          </Link>
+          </button>
           <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
             <Plus size={18} /> {t('accounts.add')}
           </button>
@@ -279,9 +224,9 @@ export default function Accounts() {
             <h3 className="text-[16px] font-bold text-ink">{t('accounts.transfer')}</h3>
             <p className="text-[12px] text-ink-muted mt-0.5">Move money between accounts and investments.</p>
           </div>
-          <Link to="/records" className="btn btn-secondary btn-sm">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => openAddRecord('transfer')}>
             <ArrowLeftRight size={15} /> {t('dash.transfer')}
-          </Link>
+          </button>
         </div>
         {sortedTransfers.length === 0 ? (
           <div className="p-8 text-center text-[14px] text-ink-muted">No transfers yet.</div>
@@ -321,6 +266,20 @@ export default function Accounts() {
       </Modal>
       <Modal open={!!editing} onClose={() => setEditing(null)} title={t('accounts.edit')}>
         {editing && <AccountForm initial={{ name: editing.name, type: editing.type, balance: editing.balance, color: editing.color || COLORS[0] }} onSubmit={handleEdit} onCancel={() => setEditing(null)} submitLabel={t('common.saveChanges')} />}
+      </Modal>
+
+      <Modal open={showAddRecord} onClose={() => setShowAddRecord(false)} title={t('records.add')} wide>
+        <RecordForm
+          key={addRecordType}
+          initialType={addRecordType}
+          accounts={accounts}
+          investments={investments}
+          categories={categories}
+          onSubmitExpense={handleAddExpense}
+          onSubmitIncome={handleAddIncome}
+          onSubmitTransfer={handleAddTransfer}
+          onCancel={() => setShowAddRecord(false)}
+        />
       </Modal>
 
     </div>

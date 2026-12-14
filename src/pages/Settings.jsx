@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { User, Cloud, CloudOff, LogOut, LogIn, Mail, Lock, UserPlus, Download, Trash2, RefreshCw, Shield, Smartphone, Info, ExternalLink, Sun, Moon, Globe, Upload, FileSpreadsheet } from 'lucide-react';
+import { User, Cloud, CloudOff, LogOut, LogIn, Mail, Lock, UserPlus, Trash2, Shield, Smartphone, Info, ExternalLink, Sun, Moon, Globe, Upload, FileSpreadsheet } from 'lucide-react';
 import { useData, todayISO } from '../store/DataContext';
 import { useT, categoryLabel } from '../i18n';
 import Modal from '../components/Modal';
@@ -249,7 +249,7 @@ function AuthBlock() {
 
 export default function Settings() {
   const t = useT();
-  const { settings, updateSettings, data, resetDemoData, clearAllData, configured, user, syncStatus, addExpense, addIncome, addTransfer, accounts = [], categories = [], investments = [] } = useData();
+  const { settings, updateSettings, data, clearAllData, configured, user, syncStatus, addExpense, addIncome, addTransfer, accounts = [], categories = [], investments = [] } = useData();
   const [name, setName] = useState(settings.displayName || '');
   const [savedMsg, setSavedMsg] = useState('');
   const theme = settings?.theme === 'dark' ? 'dark' : 'light';
@@ -269,23 +269,6 @@ export default function Settings() {
     setTimeout(() => setSavedMsg(''), 2000);
   };
 
-  const handleExport = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      app: 'PesaTrack',
-      currency: 'TZS',
-      data: data,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pesatrack-export-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
 
   const handleExportCSV = () => {
     const accountMap = Object.fromEntries((data.accounts || []).map((a) => [a.id, a.name]));
@@ -559,10 +542,6 @@ export default function Settings() {
     clearAllData();
   };
 
-  const handleResetDemo = async () => {
-    if (!confirm('Replace current data with the demo dataset?')) return;
-    resetDemoData();
-  };
 
   return (
     <div className="page-wrap">
@@ -641,11 +620,8 @@ export default function Settings() {
           </div>
         </Section>
 
-        <Section title="Your data" description="Export a backup or manage local data on this device.">
+        <Section title="Your data" description="Export or import your records, or manage local data on this device.">
           <div className="flex flex-wrap gap-3">
-            <button className="btn btn-secondary" onClick={handleExport}>
-              <Download size={17} /> Export JSON backup
-            </button>
             <button className="btn btn-secondary" onClick={handleExportCSV}>
               <FileSpreadsheet size={17} /> Export records CSV
             </button>
@@ -653,9 +629,6 @@ export default function Settings() {
               <Upload size={17} /> Import CSV
             </button>
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handlePickCSV} />
-            <button className="btn btn-secondary" onClick={handleResetDemo}>
-              <RefreshCw size={17} /> Load demo data
-            </button>
             <button className="btn btn-danger" onClick={handleClear}>
               <Trash2 size={17} /> Clear all data
             </button>
@@ -663,18 +636,11 @@ export default function Settings() {
           {importErr && <p className="text-[13px] text-[#C04343] mt-3">{importErr}</p>}
           {importMsg && <p className="text-[13px] text-[#1F8A58] mt-3">{importMsg}</p>}
           <p className="text-[12px] text-ink-muted mt-4 leading-relaxed">
-            Export JSON includes all your data. Export CSV includes records (expenses, income, transfers). CSV import lets you map columns from your previous app.
+            Export CSV includes records (expenses, income, transfers). CSV import lets you map columns from your previous app.
           </p>
         </Section>
 
         <Section title="About PesaTrack" description="What this app does.">
-          <div className="mb-4 p-4 rounded-[12px] bg-primary-soft border border-[#D3E8E1] flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[14px] font-semibold text-ink">MakasiX Solutions</p>
-              <p className="text-[12px] text-ink-muted mt-0.5">PesaTrack product footer / brand note</p>
-            </div>
-            <span className="text-[12px] font-medium text-primary">{t('footer.by')}</span>
-          </div>
           <div className="grid grid-cols-1 gap-4">
             <div className="p-4 rounded-[12px] bg-[#F7F8F7] border border-line-light">
               <div className="flex items-center gap-2 mb-2 text-ink">

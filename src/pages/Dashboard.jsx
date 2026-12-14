@@ -34,6 +34,7 @@ import {
 } from '../utils/calc';
 import { monthISO } from '../store/DataContext';
 import Modal from '../components/Modal';
+import RecordForm from '../components/RecordForm';
 
 function StatCard({ label, value, sub, icon: Icon, tone = 'default', to }) {
   const toneMap = {
@@ -84,7 +85,7 @@ const DEFAULT_WIDGETS = ALL_WIDGETS.map((w) => w.id);
 
 export default function Dashboard() {
   const t = useT();
-  const { data, categories, user, settings, updateSettings } = useData();
+  const { data, categories, user, settings, updateSettings, addExpense, addIncome, addTransfer } = useData();
   const expenses = data.expenses || [];
   const assets = data.assets || [];
   const goals = data.goals || [];
@@ -92,6 +93,13 @@ export default function Dashboard() {
   const accounts = data.accounts || [];
 
   const [showCustomize, setShowCustomize] = useState(false);
+  const [showAddRecord, setShowAddRecord] = useState(false);
+  const [addRecordType, setAddRecordType] = useState('expense');
+
+  const openAddRecord = (type = 'expense') => { setAddRecordType(type); setShowAddRecord(true); };
+  const handleAddExpense = async (payload) => { await addExpense(payload); setShowAddRecord(false); };
+  const handleAddIncome = async (payload) => { await addIncome(payload); setShowAddRecord(false); };
+  const handleAddTransfer = async (payload) => { await addTransfer(payload); setShowAddRecord(false); };
   const selectedWidgets = Array.isArray(settings?.dashboardWidgets) && settings.dashboardWidgets.length
     ? settings.dashboardWidgets
     : DEFAULT_WIDGETS;
@@ -242,12 +250,19 @@ export default function Dashboard() {
             </div>
           ) : (
             <div>
-              <div className="flex items-center justify-between gap-3 mb-4 p-4 rounded-[14px] bg-[#F7F8F7] border border-line-light">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-4 rounded-[14px] bg-[#F7F8F7] border border-line-light">
                 <div>
                   <p className="text-[12px] text-ink-muted uppercase tracking-[0.05em] font-medium">{t('dash.totalBalance')}</p>
                   <p className="text-[24px] font-bold text-ink tabular-nums mt-1">{formatTZS(totalAccountBalance)}</p>
                 </div>
-                <Link to="/records" className="btn btn-secondary btn-sm"><ArrowLeftRight size={15} /> {t('dash.transfer')}</Link>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openAddRecord('expense')}>
+                    <Plus size={15} /> {t('records.add')}
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => openAddRecord('transfer')}>
+                    <ArrowLeftRight size={15} /> {t('dash.transfer')}
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 {accounts.map((a) => {
@@ -517,6 +532,20 @@ export default function Dashboard() {
           <button type="button" className="text-[13px] font-medium text-ink-muted hover:text-ink" onClick={resetWidgets}>Reset to default</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCustomize(false)}>Done</button>
         </div>
+      </Modal>
+
+      <Modal open={showAddRecord} onClose={() => setShowAddRecord(false)} title={t('records.add')} wide>
+        <RecordForm
+          key={addRecordType}
+          initialType={addRecordType}
+          accounts={accounts}
+          investments={investments}
+          categories={categories}
+          onSubmitExpense={handleAddExpense}
+          onSubmitIncome={handleAddIncome}
+          onSubmitTransfer={handleAddTransfer}
+          onCancel={() => setShowAddRecord(false)}
+        />
       </Modal>
     </div>
   );
