@@ -98,6 +98,16 @@ function guessMapping(headers) {
   };
 }
 
+const DASHBOARD_WIDGETS = [
+  { id: 'stats', label: 'Overview cards', description: 'Net worth, spending, investments, goals summary' },
+  { id: 'accounts', label: 'Accounts', description: 'Your account balances and total' },
+  { id: 'spending', label: 'Spending by category', description: 'Monthly category breakdown chart' },
+  { id: 'goals', label: 'Goals snapshot', description: 'Top goals progress' },
+  { id: 'recent', label: 'Recent expenses', description: 'Latest transactions' },
+  { id: 'investments', label: 'Investments snapshot', description: 'Investment performance and DSE link' },
+];
+const DEFAULT_WIDGETS = DASHBOARD_WIDGETS.map((w) => w.id);
+
 function Section({ title, description, children }) {
   return (
     <div className="card p-5 sm:p-6">
@@ -393,7 +403,10 @@ export default function Settings() {
       'cooking gas': 'utilities',
       'tv, streaming': 'utilities',
       'phone, cell phone': 'utilities',
-      'software, apps, games': 'utilities',
+      'software, apps, games': 'software_subscriptions',
+      'software subscription': 'software_subscriptions',
+      'app subscription': 'software_subscriptions',
+      'subscriptions': 'software_subscriptions',
       'health care, doctor': 'health',
       'drug-store, chemist': 'health',
       'health and beauty': 'health',
@@ -435,7 +448,9 @@ export default function Settings() {
       'wage, invoices': 'other',
       'checks, coupons': 'other',
       'refunds (tax, purchase)': 'other',
-      'lottery, gambling': 'other',
+      'lottery, gambling': 'betting',
+      'betting': 'betting',
+      'sports betting': 'betting',
       'miscellaneous': 'other',
       'other expenses': 'other',
       'communication, pc': 'utilities',
@@ -617,6 +632,42 @@ export default function Settings() {
                 </button>
               </div>
             </div>
+          </div>
+        </Section>
+
+        <Section title="Homepage widgets" description="Choose which widgets appear on your homepage. You can also remove a widget directly from the homepage.">
+          <div className="space-y-2">
+            {DASHBOARD_WIDGETS.map((w) => {
+              const selected = Array.isArray(settings?.dashboardWidgets) && settings.dashboardWidgets.length ? settings.dashboardWidgets : DEFAULT_WIDGETS;
+              const enabled = selected.includes(w.id);
+              return (
+                <label key={w.id} className={`flex items-start gap-3 p-3 rounded-[12px] border cursor-pointer transition-colors ${enabled ? 'bg-primary-soft/40 border-[#CFE5DD]' : 'bg-surface border-line-light hover:bg-[#FAFAF8]'}`}>
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={async () => {
+                      const current = Array.isArray(settings?.dashboardWidgets) && settings.dashboardWidgets.length ? settings.dashboardWidgets : DEFAULT_WIDGETS;
+                      let next;
+                      if (current.includes(w.id)) {
+                        next = current.filter((x) => x !== w.id);
+                        if (next.length === 0) next = [w.id];
+                      } else {
+                        next = DEFAULT_WIDGETS.filter((x) => current.includes(x) || x === w.id);
+                      }
+                      await updateSettings({ dashboardWidgets: next });
+                    }}
+                    className="mt-1 h-4 w-4 rounded border-line accent-[#0F6E56]"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-medium text-ink">{w.label}</p>
+                    <p className="text-[12px] text-ink-muted mt-0.5">{w.description}</p>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-4">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateSettings({ dashboardWidgets: DEFAULT_WIDGETS })}>Reset to default</button>
           </div>
         </Section>
 

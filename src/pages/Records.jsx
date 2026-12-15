@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, ArrowLeftRight, TrendingDown, TrendingUp, Trash2, Receipt } from 'lucide-react';
+import { Plus, ArrowLeftRight, TrendingDown, TrendingUp, Trash2, Receipt, Pencil } from 'lucide-react';
 import { useData, monthISO } from '../store/DataContext';
 import Modal from '../components/Modal';
 import RecordForm from '../components/RecordForm';
@@ -31,6 +31,9 @@ function RecordRow({ record, categoryMap, accountMap, investmentMap, onDelete })
           <p className="text-[12px] text-ink-muted">{record.note ? `${record.note} · ` : ''}{formatDate(record.date)}</p>
         </div>
         <p className="text-[14px] font-semibold text-ink tabular-nums">{formatTZS(record.amount)}</p>
+        <button className="p-2 text-ink-muted hover:text-primary hover:bg-primary-soft rounded-lg" onClick={() => onEdit(record)} aria-label="Edit record">
+          <Pencil size={15} />
+        </button>
         <button className="p-2 text-ink-muted hover:text-[#D04A4A] hover:bg-danger-soft rounded-lg" onClick={() => onDelete(record)} aria-label="Delete record">
           <Trash2 size={15} />
         </button>
@@ -53,6 +56,9 @@ function RecordRow({ record, categoryMap, accountMap, investmentMap, onDelete })
           <p className="text-[12px] text-ink-muted">{[record.note && record.source ? record.note : null, acc?.name, formatDate(record.date)].filter(Boolean).join(' · ')}</p>
         </div>
         <p className="text-[14px] font-semibold text-[#1F8A58] tabular-nums">+{formatTZS(record.amount)}</p>
+        <button className="p-2 text-ink-muted hover:text-primary hover:bg-primary-soft rounded-lg" onClick={() => onEdit(record)} aria-label="Edit record">
+          <Pencil size={15} />
+        </button>
         <button className="p-2 text-ink-muted hover:text-[#D04A4A] hover:bg-danger-soft rounded-lg" onClick={() => onDelete(record)} aria-label="Delete record">
           <Trash2 size={15} />
         </button>
@@ -76,6 +82,9 @@ function RecordRow({ record, categoryMap, accountMap, investmentMap, onDelete })
         <p className="text-[12px] text-ink-muted">{[cat ? categoryLabel(t, cat) : 'Other', acc?.name, formatDate(record.date)].filter(Boolean).join(' · ')}</p>
       </div>
       <p className="text-[14px] font-semibold text-ink tabular-nums">-{formatTZS(record.amount)}</p>
+      <button className="p-2 text-ink-muted hover:text-primary hover:bg-primary-soft rounded-lg" onClick={() => onEdit(record)} aria-label="Edit record">
+        <Pencil size={15} />
+      </button>
       <button className="p-2 text-ink-muted hover:text-[#D04A4A] hover:bg-danger-soft rounded-lg" onClick={() => onDelete(record)} aria-label="Delete record">
         <Trash2 size={15} />
       </button>
@@ -85,7 +94,7 @@ function RecordRow({ record, categoryMap, accountMap, investmentMap, onDelete })
 
 export default function Records() {
   const t = useT();
-  const { data, categories, addExpense, removeExpense, addIncome, removeIncome, addTransfer, removeTransfer } = useData();
+  const { data, categories, addExpense, updateExpense, removeExpense, addIncome, updateIncome, removeIncome, addTransfer, updateTransfer, removeTransfer } = useData();
   const accounts = data.accounts || [];
   const investments = data.investments || [];
   const expenses = data.expenses || [];
@@ -95,6 +104,7 @@ export default function Records() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [showAdd, setShowAdd] = useState(false);
   const [addType, setAddType] = useState('expense');
+  const [editing, setEditing] = useState(null); // record with _type
   const [filter, setFilter] = useState('all'); // all | expense | income | transfer
   const [month, setMonth] = useState(monthISO(new Date()));
 
@@ -158,6 +168,11 @@ export default function Records() {
   const handleAddExpense = async (payload) => { await addExpense(payload); setShowAdd(false); };
   const handleAddIncome = async (payload) => { await addIncome(payload); setShowAdd(false); };
   const handleAddTransfer = async (payload) => { await addTransfer(payload); setShowAdd(false); };
+
+  const handleEdit = (record) => { setEditing(record); };
+  const handleUpdateExpense = async (payload) => { await updateExpense(editing.id, payload); setEditing(null); };
+  const handleUpdateIncome = async (payload) => { await updateIncome(editing.id, payload); setEditing(null); };
+  const handleUpdateTransfer = async (payload) => { await updateTransfer(editing.id, payload); setEditing(null); };
 
   return (
     <div className="page-wrap">
@@ -227,6 +242,7 @@ export default function Records() {
                 accountMap={accountMap}
                 investmentMap={investmentMap}
                 onDelete={handleDelete}
+                onEdit={handleEdit}
               />
             ))}
           </div>
@@ -245,6 +261,27 @@ export default function Records() {
           onSubmitTransfer={handleAddTransfer}
           onCancel={() => setShowAdd(false)}
         />
+      </Modal>
+
+      <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit record" wide>
+        {editing && (
+          <RecordForm
+            key={`edit-${editing._type}-${editing.id}`}
+            initialType={editing._type}
+            lockType
+            initialExpense={editing._type === 'expense' ? editing : null}
+            initialIncome={editing._type === 'income' ? editing : null}
+            initialTransfer={editing._type === 'transfer' ? editing : null}
+            accounts={accounts}
+            investments={investments}
+            categories={categories}
+            onSubmitExpense={handleUpdateExpense}
+            onSubmitIncome={handleUpdateIncome}
+            onSubmitTransfer={handleUpdateTransfer}
+            onCancel={() => setEditing(null)}
+            submitLabel={t('common.saveChanges')}
+          />
+        )}
       </Modal>
     </div>
   );

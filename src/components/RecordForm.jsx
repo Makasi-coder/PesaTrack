@@ -74,12 +74,32 @@ function EndpointSelect({ label, type, id, onTypeChange, onIdChange, accounts, i
   );
 }
 
-export default function RecordForm({ accounts, investments, categories, onSubmitExpense, onSubmitIncome, onSubmitTransfer, onCancel, initialType = 'expense' }) {
+export default function RecordForm({ accounts, investments, categories, onSubmitExpense, onSubmitIncome, onSubmitTransfer, onCancel, initialType = 'expense', initialExpense = null, initialIncome = null, initialTransfer = null, submitLabel = null, lockType = false }) {
   const t = useT();
   const [type, setType] = useState(initialType); // expense | income | transfer
-  const [expense, setExpense] = useState(() => emptyExpense(accounts));
-  const [income, setIncome] = useState(() => emptyIncome(accounts));
-  const [transfer, setTransfer] = useState(() => emptyTransfer(accounts, investments));
+  const [expense, setExpense] = useState(() => initialExpense ? {
+    amount: initialExpense.amount ?? '',
+    category: initialExpense.category || 'food',
+    note: initialExpense.note || '',
+    date: initialExpense.date || todayISO(),
+    accountId: initialExpense.accountId || '',
+  } : emptyExpense(accounts));
+  const [income, setIncome] = useState(() => initialIncome ? {
+    amount: initialIncome.amount ?? '',
+    source: initialIncome.source || '',
+    note: initialIncome.note || '',
+    date: initialIncome.date || todayISO(),
+    accountId: initialIncome.accountId || '',
+  } : emptyIncome(accounts));
+  const [transfer, setTransfer] = useState(() => initialTransfer ? {
+    fromType: initialTransfer.fromType || 'account',
+    fromId: initialTransfer.fromId || initialTransfer.fromAccountId || '',
+    toType: initialTransfer.toType || 'account',
+    toId: initialTransfer.toId || initialTransfer.toAccountId || '',
+    amount: initialTransfer.amount ?? '',
+    note: initialTransfer.note || '',
+    date: initialTransfer.date || todayISO(),
+  } : emptyTransfer(accounts, investments));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -137,11 +157,13 @@ export default function RecordForm({ accounts, investments, categories, onSubmit
 
   return (
     <div>
-      <div className="flex gap-2 mb-5">
-        <TypePill active={type === 'expense'} onClick={() => { setType('expense'); setErr(''); }} icon={TrendingDown} label={t('records.expense')} tone="danger" />
-        <TypePill active={type === 'income'} onClick={() => { setType('income'); setErr(''); }} icon={TrendingUp} label={t('records.income')} tone="success" />
-        <TypePill active={type === 'transfer'} onClick={() => { setType('transfer'); setErr(''); }} icon={ArrowLeftRight} label={t('records.transfer')} tone="primary" />
-      </div>
+      {!lockType && (
+        <div className="flex gap-2 mb-5">
+          <TypePill active={type === 'expense'} onClick={() => { setType('expense'); setErr(''); }} icon={TrendingDown} label={t('records.expense')} tone="danger" />
+          <TypePill active={type === 'income'} onClick={() => { setType('income'); setErr(''); }} icon={TrendingUp} label={t('records.income')} tone="success" />
+          <TypePill active={type === 'transfer'} onClick={() => { setType('transfer'); setErr(''); }} icon={ArrowLeftRight} label={t('records.transfer')} tone="primary" />
+        </div>
+      )}
 
       {err && <div className="mb-4 px-3 py-2.5 rounded-[10px] bg-danger-soft text-[#C04343] text-[13px]">{err}</div>}
 
@@ -177,7 +199,7 @@ export default function RecordForm({ accounts, investments, categories, onSubmit
           </div>
           <div className="flex items-center justify-end gap-3 pt-2">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : t('common.save')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : (submitLabel || t('common.save'))}</button>
           </div>
         </form>
       )}
@@ -212,7 +234,7 @@ export default function RecordForm({ accounts, investments, categories, onSubmit
           </div>
           <div className="flex items-center justify-end gap-3 pt-2">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : t('common.save')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : (submitLabel || t('common.save'))}</button>
           </div>
         </form>
       )}
@@ -260,7 +282,7 @@ export default function RecordForm({ accounts, investments, categories, onSubmit
           <p className="text-[11px] text-ink-muted">Transfers can move money between accounts and investments. Account balances and investment values are adjusted automatically.</p>
           <div className="flex items-center justify-end gap-3 pt-2">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : t('common.save')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : (submitLabel || t('common.save'))}</button>
           </div>
         </form>
       )}

@@ -6,6 +6,7 @@ import {
   Target,
   TrendingUp,
   BarChart3,
+  PieChart,
   Settings,
   Menu,
   X,
@@ -27,23 +28,22 @@ function useNavItems() {
     { to: '/goals', label: t('nav.goals'), icon: Target },
     { to: '/investments', label: t('nav.investments'), icon: TrendingUp },
     { to: '/market', label: t('nav.market'), icon: BarChart3 },
+    { to: '/statistics', label: t('nav.statistics'), icon: PieChart },
     { to: '/settings', label: t('nav.settings'), icon: Settings },
   ];
 }
 
 function BrandMark({ size = 36 }) {
   return (
-    <div
+    <img
+      src="/logo-icon-128.png"
+      alt="PesaTrack"
+      width={size}
+      height={size}
       style={{ width: size, height: size }}
-      className="rounded-[11px] bg-primary flex items-center justify-center flex-shrink-0"
-      aria-hidden="true"
-    >
-      <svg width={size * 0.56} height={size * 0.56} viewBox="0 0 24 24" fill="none">
-        <path d="M4 16.5L9 10.5L13 14L20 5.5" stroke="#F4E7C3" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-        <circle cx="20" cy="5.5" r="1.8" fill="#F2C94C"/>
-        <path d="M5 19.5h14" stroke="rgba(255,255,255,0.4)" strokeWidth="1.8" strokeLinecap="round"/>
-      </svg>
-    </div>
+      className="rounded-[11px] object-cover flex-shrink-0"
+      draggable="false"
+    />
   );
 }
 
@@ -236,12 +236,13 @@ function MobileBottomNav() {
     { to: '/', label: t('nav.home'), icon: LayoutDashboard },
     { to: '/accounts', label: t('dash.accounts'), icon: Landmark },
     { to: '/records', label: t('nav.records'), icon: ArrowLeftRight },
+    { to: '/statistics', label: t('nav.statistics'), icon: PieChart },
     { to: '/market', label: t('nav.market'), icon: BarChart3 },
     { to: '/settings', label: t('nav.more'), icon: Settings },
   ];
   return (
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/96 backdrop-blur-md border-t border-line safe-bottom" aria-label="Mobile navigation">
-      <div className="grid grid-cols-5 h-[68px] px-2">
+      <div className="grid grid-cols-6 h-[68px] px-1">
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to);

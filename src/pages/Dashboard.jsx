@@ -15,9 +15,7 @@ import {
   ArrowLeftRight,
   Smartphone,
   Banknote,
-  SlidersHorizontal,
   X,
-  GripVertical,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { useData } from '../store/DataContext';
@@ -83,6 +81,20 @@ const ALL_WIDGETS = [
 
 const DEFAULT_WIDGETS = ALL_WIDGETS.map((w) => w.id);
 
+function WidgetHideButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="p-1.5 rounded-lg text-ink-faint hover:text-[#D04A4A] hover:bg-danger-soft transition-colors"
+      aria-label="Remove widget"
+      title="Remove widget"
+    >
+      <X size={15} />
+    </button>
+  );
+}
+
 export default function Dashboard() {
   const t = useT();
   const { data, categories, user, settings, updateSettings, addExpense, addIncome, addTransfer } = useData();
@@ -92,7 +104,6 @@ export default function Dashboard() {
   const investments = data.investments || [];
   const accounts = data.accounts || [];
 
-  const [showCustomize, setShowCustomize] = useState(false);
   const [showAddRecord, setShowAddRecord] = useState(false);
   const [addRecordType, setAddRecordType] = useState('expense');
 
@@ -105,24 +116,13 @@ export default function Dashboard() {
     : DEFAULT_WIDGETS;
   const showWidget = (id) => selectedWidgets.includes(id);
 
-  const toggleWidget = async (id) => {
+  const hideWidget = async (id) => {
     const current = Array.isArray(settings?.dashboardWidgets) && settings.dashboardWidgets.length
       ? settings.dashboardWidgets
       : DEFAULT_WIDGETS;
-    let next;
-    if (current.includes(id)) {
-      next = current.filter((w) => w !== id);
-      // don't allow empty - keep at least one
-      if (next.length === 0) next = [id];
-    } else {
-      // add in canonical order
-      next = DEFAULT_WIDGETS.filter((w) => current.includes(w) || w === id);
-    }
-    await updateSettings({ dashboardWidgets: next });
-  };
-
-  const resetWidgets = async () => {
-    await updateSettings({ dashboardWidgets: DEFAULT_WIDGETS });
+    const next = current.filter((w) => w !== id);
+    // don't allow empty - keep at least one
+    await updateSettings({ dashboardWidgets: next.length ? next : current });
   };
 
   const now = new Date();
@@ -176,55 +176,55 @@ export default function Dashboard() {
 
   return (
     <div className="page-wrap">
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-[13px] font-medium text-primary mb-1">{t('dash.overview')}</p>
-          <h2 className="text-[26px] sm:text-[30px] font-bold text-ink tracking-[-0.02em]">
-            {greetingName ? `${t('dash.greeting')}, ${greetingName.split(' ')[0]}` : t('dash.title')}
-          </h2>
-          <p className="text-[14px] text-ink-muted mt-1.5">
-            {formatMonth(ym)} · Tracking in TZS
-          </p>
-        </div>
-        <button className="btn btn-secondary self-start sm:self-auto" onClick={() => setShowCustomize(true)}>
-          <SlidersHorizontal size={16} /> Customize widgets
-        </button>
+      <div className="mb-6">
+        <p className="text-[13px] font-medium text-primary mb-1">{t('dash.overview')}</p>
+        <h2 className="text-[26px] sm:text-[30px] font-bold text-ink tracking-[-0.02em]">
+          {greetingName ? `${t('dash.greeting')}, ${greetingName.split(' ')[0]}` : t('dash.title')}
+        </h2>
+        <p className="text-[14px] text-ink-muted mt-1.5">
+          {formatMonth(ym)} · Tracking in TZS
+        </p>
       </div>
 
       {showWidget('stats') && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-          <StatCard
-            label={t('dash.netWorth')}
-            value={formatTZS(netWorth, { compact: netWorth >= 1000000 })}
-            sub={`Accounts ${formatTZSShort(totalAccountBalance)} · Assets ${formatTZSShort(totalAssets)} · Invest ${formatTZSShort(totalInvestments)}`}
-            icon={Wallet}
-            tone="green"
-            to="/assets"
-          />
-          <StatCard
-            label={t('dash.spentThisMonth')}
-            value={formatTZS(thisMonthTotal, { compact: thisMonthTotal >= 1000000 })}
-            sub={monthDelta === null ? 'No previous month data' : `${monthDelta > 0 ? '↑' : monthDelta < 0 ? '↓' : '•'} ${Math.abs(monthDelta).toFixed(1)}% vs last month`}
-            icon={Receipt}
-            tone="rose"
-            to="/expenses"
-          />
-          <StatCard
-            label={t('dash.investmentsValue')}
-            value={formatTZS(totalInvestments, { compact: totalInvestments >= 1000000 })}
-            sub={`${investGain >= 0 ? '+' : ''}${formatTZSShort(investGain)} (${percent(investGainPct)}) overall`}
-            icon={TrendingUp}
-            tone="blue"
-            to="/investments"
-          />
-          <StatCard
-            label={t('dash.goalsProgress')}
-            value={`${goals.length ? Math.round(sumBy(goals, (g) => goalProgress(g)) / goals.length) : 0}%`}
-            sub={`${goals.filter((g) => goalProgress(g) >= 100).length} of ${goals.length} goals completed`}
-            icon={Target}
-            tone="gold"
-            to="/goals"
-          />
+        <div className="mb-6">
+          <div className="flex items-center justify-end mb-2">
+            <WidgetHideButton onClick={() => hideWidget('stats')} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard
+              label={t('dash.netWorth')}
+              value={formatTZS(netWorth, { compact: netWorth >= 1000000 })}
+              sub={`Accounts ${formatTZSShort(totalAccountBalance)} · Assets ${formatTZSShort(totalAssets)} · Invest ${formatTZSShort(totalInvestments)}`}
+              icon={Wallet}
+              tone="green"
+              to="/assets"
+            />
+            <StatCard
+              label={t('dash.spentThisMonth')}
+              value={formatTZS(thisMonthTotal, { compact: thisMonthTotal >= 1000000 })}
+              sub={monthDelta === null ? 'No previous month data' : `${monthDelta > 0 ? '↑' : monthDelta < 0 ? '↓' : '•'} ${Math.abs(monthDelta).toFixed(1)}% vs last month`}
+              icon={Receipt}
+              tone="rose"
+              to="/expenses"
+            />
+            <StatCard
+              label={t('dash.investmentsValue')}
+              value={formatTZS(totalInvestments, { compact: totalInvestments >= 1000000 })}
+              sub={`${investGain >= 0 ? '+' : ''}${formatTZSShort(investGain)} (${percent(investGainPct)}) overall`}
+              icon={TrendingUp}
+              tone="blue"
+              to="/investments"
+            />
+            <StatCard
+              label={t('dash.goalsProgress')}
+              value={`${goals.length ? Math.round(sumBy(goals, (g) => goalProgress(g)) / goals.length) : 0}%`}
+              sub={`${goals.filter((g) => goalProgress(g) >= 100).length} of ${goals.length} goals completed`}
+              icon={Target}
+              tone="gold"
+              to="/goals"
+            />
+          </div>
         </div>
       )}
 
@@ -235,10 +235,11 @@ export default function Dashboard() {
               <h3 className="section-title">{t('dash.accounts')}</h3>
               <p className="section-sub">{t('dash.accountsSub')}</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <Link to="/accounts" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
                 {t('accounts.manage')} <ArrowRight size={15} />
               </Link>
+              <WidgetHideButton onClick={() => hideWidget('accounts')} />
             </div>
           </div>
           {accounts.length === 0 ? (
@@ -264,25 +265,30 @@ export default function Dashboard() {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                 {accounts.map((a) => {
                   const AccIcon = a.type === 'mobile_money' ? Smartphone : a.type === 'cash' ? Banknote : a.type === 'bank' ? Landmark : Wallet;
                   return (
-                    <div key={a.id} className="rounded-[14px] p-4 border border-line-light bg-surface relative overflow-hidden">
-                      <div className="absolute top-0 left-0 right-0 h-1" style={{ backgroundColor: a.color || '#0F6E56' }} />
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className="w-9 h-9 rounded-[10px] flex items-center justify-center flex-shrink-0" style={{ backgroundColor: (a.color || '#0F6E56') + '18', color: a.color || '#0F6E56' }}>
-                          <AccIcon size={17} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[14px] font-semibold text-ink truncate">{a.name}</p>
-                          <p className="text-[11px] text-ink-muted capitalize">{a.type === 'mobile_money' ? 'Mobile Money' : a.type}</p>
-                        </div>
+                    <Link to="/accounts" key={a.id} className="rounded-[18px] p-4 text-white min-h-[112px] flex flex-col justify-between shadow-[0_2px_8px_rgba(0,0,0,0.08)] hover:opacity-95 transition-opacity" style={{ backgroundColor: a.color || '#0F6E56' }}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-8 h-8 rounded-full bg-white/18 flex items-center justify-center flex-shrink-0">
+                          <AccIcon size={15} />
+                        </span>
+                        <span className="text-[13px] font-semibold truncate leading-tight">{a.name}</span>
                       </div>
-                      <p className="text-[20px] font-bold text-ink tabular-nums">{formatTZS(a.balance)}</p>
-                    </div>
+                      <div className="mt-4">
+                        <p className="text-[11px] text-white/75 mb-0.5">TZS</p>
+                        <p className="text-[20px] sm:text-[22px] font-bold tabular-nums leading-tight tracking-[-0.01em]">{Number(a.balance || 0).toLocaleString('en-US')}</p>
+                      </div>
+                    </Link>
                   );
                 })}
+                <Link to="/accounts" className="rounded-[18px] p-4 border border-dashed border-line bg-[#FAFAF8] text-ink-muted min-h-[112px] flex flex-col items-center justify-center gap-2 hover:bg-[#F5F6F4] transition-colors">
+                  <span className="w-9 h-9 rounded-full border border-line bg-white flex items-center justify-center">
+                    <Plus size={18} />
+                  </span>
+                  <span className="text-[13px] font-semibold text-ink">{t('dash.addAccount')}</span>
+                </Link>
               </div>
             </div>
           )}
@@ -298,9 +304,12 @@ export default function Dashboard() {
                   <h3 className="section-title">{t('dash.spendingByCategory')}</h3>
                   <p className="section-sub">{formatMonth(ym)} · {thisMonth.length} transaction{thisMonth.length === 1 ? '' : 's'}</p>
                 </div>
-                <Link to="/expenses" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
-                  {t('dash.seeAll')} <ArrowRight size={15} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link to="/expenses" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
+                    {t('dash.seeAll')} <ArrowRight size={15} />
+                  </Link>
+                  <WidgetHideButton onClick={() => hideWidget('spending')} />
+                </div>
               </div>
 
               {catTotals.length === 0 ? (
@@ -377,9 +386,12 @@ export default function Dashboard() {
                   <h3 className="section-title">{t('dash.goalsSnapshot')}</h3>
                   <p className="section-sub">{t('dash.topPriorities')}</p>
                 </div>
-                <Link to="/goals" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
-                  {t('dash.view')} <ArrowRight size={15} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link to="/goals" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
+                    {t('dash.view')} <ArrowRight size={15} />
+                  </Link>
+                  <WidgetHideButton onClick={() => hideWidget('goals')} />
+                </div>
               </div>
               {goalsSorted.length === 0 ? (
                 <div className="py-8 text-center">
@@ -424,9 +436,12 @@ export default function Dashboard() {
                   <h3 className="section-title">{t('dash.recentExpenses')}</h3>
                   <p className="section-sub">{t('dash.latestTransactions')}</p>
                 </div>
-                <Link to="/expenses" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
-                  {t('dash.seeAll')} <ArrowRight size={15} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link to="/expenses" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
+                    {t('dash.seeAll')} <ArrowRight size={15} />
+                  </Link>
+                  <WidgetHideButton onClick={() => hideWidget('recent')} />
+                </div>
               </div>
               {recentExpenses.length === 0 ? (
                 <p className="text-[14px] text-ink-muted py-8 text-center">{t('dash.noExpensesYet')}</p>
@@ -459,9 +474,12 @@ export default function Dashboard() {
                   <h3 className="section-title">{t('dash.investments')}</h3>
                   <p className="section-sub">{t('dash.performance')}</p>
                 </div>
-                <Link to="/investments" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
-                  {t('dash.view')} <ArrowRight size={15} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link to="/investments" className="text-[13px] font-semibold text-primary hover:text-primary-dark inline-flex items-center gap-1">
+                    {t('dash.view')} <ArrowRight size={15} />
+                  </Link>
+                  <WidgetHideButton onClick={() => hideWidget('investments')} />
+                </div>
               </div>
               {investments.length === 0 ? (
                 <p className="text-[14px] text-ink-muted py-8 text-center">{t('dash.noInvestmentsYet')}</p>
@@ -507,32 +525,6 @@ export default function Dashboard() {
         </div>
       )}
 
-      <Modal open={showCustomize} onClose={() => setShowCustomize(false)} title="Customize homepage widgets">
-        <p className="text-[13px] text-ink-muted mb-4 leading-relaxed">Choose which widgets appear on your homepage. Your choice is saved to your account/settings.</p>
-        <div className="space-y-2">
-          {ALL_WIDGETS.map((w) => {
-            const enabled = showWidget(w.id);
-            return (
-              <label key={w.id} className={`flex items-start gap-3 p-3 rounded-[12px] border cursor-pointer transition-colors ${enabled ? 'bg-primary-soft/40 border-[#CFE5DD]' : 'bg-surface border-line-light hover:bg-[#FAFAF8]'}`}>
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={() => toggleWidget(w.id)}
-                  className="mt-1 h-4 w-4 rounded border-line accent-[#0F6E56]"
-                />
-                <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-ink">{w.label}</p>
-                  <p className="text-[12px] text-ink-muted mt-0.5">{w.description}</p>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-        <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-line-light">
-          <button type="button" className="text-[13px] font-medium text-ink-muted hover:text-ink" onClick={resetWidgets}>Reset to default</button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCustomize(false)}>Done</button>
-        </div>
-      </Modal>
 
       <Modal open={showAddRecord} onClose={() => setShowAddRecord(false)} title={t('records.add')} wide>
         <RecordForm

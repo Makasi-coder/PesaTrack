@@ -121,13 +121,9 @@ export default function AuthPage() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 flex items-center justify-center px-5 sm:px-8 py-10">
           <div className="w-full max-w-[440px]">
-            {/* Mobile brand */}
-            <div className="lg:hidden flex items-center gap-3 mb-8">
-              <BrandMark size={44} />
-              <div>
-                <div className="text-[20px] font-bold text-ink tracking-[-0.01em]">PesaTrack</div>
-                <div className="text-[11px] text-ink-muted font-semibold tracking-[0.06em] uppercase mt-0.5">Personal Finance · TZ</div>
-              </div>
+            {/* Logo */}
+            <div className="mb-8">
+              <img src="/logo.png" alt="PesaTrack by MakasiX Solutions" className="h-20 sm:h-24 w-auto" />
             </div>
 
             <div className="mb-8">

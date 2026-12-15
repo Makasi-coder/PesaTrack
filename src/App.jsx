@@ -7,6 +7,7 @@ import Assets from './pages/Assets';
 import Goals from './pages/Goals';
 import Investments from './pages/Investments';
 import Market from './pages/Market';
+import Statistics from './pages/Statistics';
 import Settings from './pages/Settings';
 import Accounts from './pages/Accounts';
 import Records from './pages/Records';
@@ -60,6 +61,7 @@ function AppRoutes() {
             <Route path="/goals" element={<Goals />} />
             <Route path="/investments" element={<Investments />} />
             <Route path="/market" element={<Market />} />
+            <Route path="/statistics" element={<Statistics />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

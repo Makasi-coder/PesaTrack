@@ -34,6 +34,8 @@ const DEFAULT_CATEGORIES = [
   { id: 'entertainment', name: 'Entertainment', color: '#F0A24A', icon: 'film' },
   { id: 'shopping', name: 'Shopping', color: '#9B7ED9', icon: 'shopping-bag' },
   { id: 'beauty', name: 'Beauty & Personal Care', color: '#EC4899', icon: 'sparkles' },
+  { id: 'betting', name: 'Betting', color: '#F59E0B', icon: 'ticket' },
+  { id: 'software_subscriptions', name: 'Software & App Subscriptions', color: '#6366F1', icon: 'monitor' },
   { id: 'social_contributions', name: 'Social Contributions', color: '#14B8A6', icon: 'users' },
   { id: 'transaction_fees', name: 'Transaction Fees', color: '#64748B', icon: 'receipt' },
   { id: 'savings', name: 'Savings', color: '#3DAF7A', icon: 'piggy-bank' },
@@ -509,6 +511,54 @@ export function DataProvider({ children }) {
     await deleteItem('transfers', id);
   };
 
+  const updateTransfer = async (id, patch) => {
+    const existing = (dataRef.current.transfers || []).find((x) => x.id === id);
+    if (!existing) throw new Error('Transfer not found');
+
+    // Reverse old transfer effects
+    const oldAmount = Math.round(Number(existing.amount) || 0);
+    const oldFromType = existing.fromType || 'account';
+    const oldToType = existing.toType || 'account';
+    const oldFromId = existing.fromId || existing.fromAccountId || '';
+    const oldToId = existing.toId || existing.toAccountId || '';
+    await adjustTransferEndpoint(oldFromType, oldFromId, -oldAmount, true);
+    await adjustTransferEndpoint(oldToType, oldToId, oldAmount, true);
+
+    // Build new transfer
+    const fromType = patch.fromType ?? oldFromType;
+    const toType = patch.toType ?? oldToType;
+    const fromId = patch.fromId ?? patch.fromAccountId ?? oldFromId;
+    const toId = patch.toId ?? patch.toAccountId ?? oldToId;
+    const amount = Math.round(Number(patch.amount ?? existing.amount) || 0);
+    const next = {
+      ...existing,
+      ...patch,
+      id,
+      fromType,
+      toType,
+      fromId,
+      toId,
+      fromAccountId: fromType === 'account' ? fromId : '',
+      toAccountId: toType === 'account' ? toId : '',
+      amount,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (amount <= 0) throw new Error('Transfer amount must be greater than 0');
+    if (!fromId || !toId) throw new Error('Select both source and destination');
+    if (fromType === toType && fromId === toId) throw new Error('Choose two different accounts/investments');
+
+    if (fromType === 'account' && !(dataRef.current.accounts || []).find((a) => a.id === fromId)) throw new Error('Source account not found');
+    if (toType === 'account' && !(dataRef.current.accounts || []).find((a) => a.id === toId)) throw new Error('Destination account not found');
+    if (fromType === 'investment' && !(dataRef.current.investments || []).find((a) => a.id === fromId)) throw new Error('Source investment not found');
+    if (toType === 'investment' && !(dataRef.current.investments || []).find((a) => a.id === toId)) throw new Error('Destination investment not found');
+
+    await adjustTransferEndpoint(fromType, fromId, -amount);
+    await adjustTransferEndpoint(toType, toId, amount);
+    await upsertItem('transfers', next);
+    return next;
+  };
+
   // Expenses (with account balance adjustment)
   const addExpense = async (payload) => {
     const expense = { ...payload, id: payload.id || uid(), createdAt: payload.createdAt || new Date().toISOString() };
@@ -714,7 +764,7 @@ export function DataProvider({ children }) {
     transfers: data.transfers || [],
     incomes: data.incomes || [],
     addAccount, updateAccount, removeAccount,
-    addTransfer, removeTransfer,
+    addTransfer, updateTransfer, removeTransfer,
     addExpense, updateExpense, removeExpense,
     addIncome, updateIncome, removeIncome,
     addAsset, updateAsset, removeAsset,
